@@ -7,15 +7,16 @@ module datapath (
     input [1:0]   ImmSrc,
     input [3:0]   ALUControl,
     input         Branch, Jump, Jalr,
-	 input			MemWrite, MemWriteM,
+	input			MemWrite, 
+	output			MemWriteM,
     output [31:0] PC,
     input  [31:0] Instr,
-	 output [31:0] InstrD,
+	output [31:0] InstrD,
     output [31:0] Mem_WrAddr, Mem_WrData,
     input  [31:0] ReadData,
     output [31:0] Result,
     output [31:0] PCW, ALUResultW, WriteDataW,
-	 output [ 2:0] funct3M
+	output [ 2:0] funct3M
 );
 
 wire [31:0] PCNext, PCJalr, PCPlus4, PCTarget, AuiPC, lAuiPC, lAuiPCM, lAuiPCW;
