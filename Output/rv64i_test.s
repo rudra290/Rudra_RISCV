@@ -291,3 +291,221 @@ optional_csr_trap:
             csrw    mepc, x29
             mret
             .option pop
+
+            # Encoding samples for Docs/RVA22_Cheat_Sheet.md. The running benches
+            # finish above. The RV64I program at main supplies the first 37 forms.
+            .option push
+            .option arch, rv64imafd_zicsr
+            .option norelax
+            .option nopic
+card_rv64i:
+            addw            a0, a1, a2
+            subw            a0, a1, a2
+            sllw            a0, a1, a2
+            srlw            a0, a1, a2
+            sraw            a0, a1, a2
+            addiw           a0, a1, -13
+            slliw           a0, a1, 31
+            srliw           a0, a1, 31
+            sraiw           a0, a1, 31
+            ld              a0, 8(a1)
+            lwu             a0, 8(a1)
+            sd              a2, 8(a1)
+            ecall
+            ebreak
+            fence           rw, w
+
+            # M extension
+card_m:
+            mul             a0, a1, a2
+            mulh            a0, a1, a2
+            mulhsu          a0, a1, a2
+            mulhu           a0, a1, a2
+            div             a0, a1, a2
+            divu            a0, a1, a2
+            rem             a0, a1, a2
+            remu            a0, a1, a2
+            mulw            a0, a1, a2
+            divw            a0, a1, a2
+            divuw           a0, a1, a2
+            remw            a0, a1, a2
+            remuw           a0, a1, a2
+
+            # A extension, word and doubleword widths
+card_a:
+            lr.w            a0, (a1)
+            lr.d            a0, (a1)
+            sc.w            a0, a2, (a1)
+            sc.d            a0, a2, (a1)
+            amoswap.w       a0, a2, (a1)
+            amoswap.d       a0, a2, (a1)
+            amoadd.w        a0, a2, (a1)
+            amoadd.d        a0, a2, (a1)
+            amoand.w        a0, a2, (a1)
+            amoand.d        a0, a2, (a1)
+            amoor.w         a0, a2, (a1)
+            amoor.d         a0, a2, (a1)
+            amoxor.w        a0, a2, (a1)
+            amoxor.d        a0, a2, (a1)
+            amomin.w        a0, a2, (a1)
+            amomin.d        a0, a2, (a1)
+            amomax.w        a0, a2, (a1)
+            amomax.d        a0, a2, (a1)
+            lr.w.aq         a0, (a1)
+            sc.w.rl         a0, a2, (a1)
+            amoadd.d.aqrl   a0, a2, (a1)
+
+            # Single- and double-precision operations. Fused operations use four registers.
+card_fp:
+            flw             fa0, 8(a1)
+            fld             fa0, 8(a1)
+            fsw             fa2, 8(a1)
+            fsd             fa2, 8(a1)
+            fmadd.s         fa0, fa1, fa2, fa3, rne
+            fmadd.d         fa0, fa1, fa2, fa3, rtz
+            fmsub.s         fa0, fa1, fa2, fa3, rdn
+            fmsub.d         fa0, fa1, fa2, fa3, rup
+            fnmsub.s        fa0, fa1, fa2, fa3, rmm
+            fnmsub.d        fa0, fa1, fa2, fa3, dyn
+            fnmadd.s        fa0, fa1, fa2, fa3, rne
+            fnmadd.d        fa0, fa1, fa2, fa3, rtz
+            fadd.s          fa0, fa1, fa2, rdn
+            fadd.d          fa0, fa1, fa2, rup
+            fsub.s          fa0, fa1, fa2, rmm
+            fsub.d          fa0, fa1, fa2, dyn
+            fmul.s          fa0, fa1, fa2, rne
+            fmul.d          fa0, fa1, fa2, rtz
+            fdiv.s          fa0, fa1, fa2, rdn
+            fdiv.d          fa0, fa1, fa2, rup
+            fsqrt.s         fa0, fa1, rmm
+            fsqrt.d         fa0, fa1, dyn
+            fsgnj.s         fa0, fa1, fa2
+            fsgnj.d         fa0, fa1, fa2
+            fsgnjn.s        fa0, fa1, fa2
+            fsgnjn.d        fa0, fa1, fa2
+            fsgnjx.s        fa0, fa1, fa2
+            fsgnjx.d        fa0, fa1, fa2
+            fmin.s          fa0, fa1, fa2
+            fmin.d          fa0, fa1, fa2
+            fmax.s          fa0, fa1, fa2
+            fmax.d          fa0, fa1, fa2
+            fcvt.s.w        fa0, a1, rne
+            fcvt.d.w        fa0, a1
+            fcvt.s.wu       fa0, a1, rtz
+            fcvt.d.wu       fa0, a1
+            fcvt.s.l        fa0, a1, rdn
+            fcvt.d.l        fa0, a1, rup
+            fcvt.s.lu       fa0, a1, rmm
+            fcvt.d.lu       fa0, a1, dyn
+            fcvt.w.s        a0, fa1, rne
+            fcvt.w.d        a0, fa1, rtz
+            fcvt.wu.s       a0, fa1, rdn
+            fcvt.wu.d       a0, fa1, rup
+            fcvt.l.s        a0, fa1, rmm
+            fcvt.l.d        a0, fa1, dyn
+            fcvt.lu.s       a0, fa1, rne
+            fcvt.lu.d       a0, fa1, rtz
+            fmv.x.w         a0, fa1
+            fmv.x.d         a0, fa1
+            fmv.w.x         fa0, a1
+            fmv.d.x         fa0, a1
+            feq.s           a0, fa1, fa2
+            feq.d           a0, fa1, fa2
+            flt.s           a0, fa1, fa2
+            flt.d           a0, fa1, fa2
+            fle.s           a0, fa1, fa2
+            fle.d           a0, fa1, fa2
+            fclass.s        a0, fa1
+            fclass.d        a0, fa1
+
+            # Direct symbol references. Each AUIPC pair uses its own instruction address.
+card_symbols:
+            la              a0, card_data
+            lb              a0, card_data
+            lh              a0, card_data
+            lw              a0, card_data
+            ld              a0, card_data
+            sb              a2, card_data, t1
+            sh              a2, card_data, t1
+            sw              a2, card_data, t1
+            sd              a2, card_data, t1
+            flw             fa0, card_data, t1
+            fld             fa0, card_data, t1
+            fsw             fa2, card_data, t1
+            fsd             fa2, card_data, t1
+
+            # The earlier test code already contains nop, li, bnez, j, and jr.
+card_aliases:
+            mv              a0, a1
+            not             a0, a1
+            neg             a0, a1
+            negw            a0, a1
+            sext.w          a0, a1
+            seqz            a0, a1
+            snez            a0, a1
+            sltz            a0, a1
+            sgtz            a0, a1
+            fmv.s           fa0, fa1
+            fmv.d           fa0, fa1
+            fabs.s          fa0, fa1
+            fabs.d          fa0, fa1
+            fneg.s          fa0, fa1
+            fneg.d          fa0, fa1
+            beqz            a1, card_aliases
+            blez            a1, card_aliases
+            bgez            a1, card_aliases
+            bltz            a1, card_aliases
+            bgtz            a1, card_aliases
+            bgt             a1, a2, card_aliases
+            bgtu            a1, a2, card_aliases
+            ble             a1, a2, card_aliases
+            bleu            a1, a2, card_aliases
+            jal             card_aliases
+            jalr            a1
+            call            card_aliases
+            ret
+            tail            card_aliases
+            fence
+
+            # C extension. Consecutive 16-bit instructions share a ROM word, low half first.
+            .option rvc
+card_compressed:
+            c.addi4spn      a0, sp, 32
+            c.lw            a0, 8(a1)
+            c.ld            a0, 8(a1)
+            c.sw            a2, 8(a1)
+            c.sd            a2, 8(a1)
+            c.nop
+            c.addi          a0, -13
+            c.addiw         a0, -13
+            c.li            a0, -13
+            c.addi16sp      sp, -32
+            c.lui           a0, 1
+            c.srli          a0, 63
+            c.srai          a0, 63
+            c.andi          a0, -13
+            c.sub           a0, a2
+            c.xor           a0, a2
+            c.or            a0, a2
+            c.and           a0, a2
+            c.subw          a0, a2
+            c.addw          a0, a2
+            c.j             card_compressed
+            c.beqz          a1, card_compressed
+            c.bnez          a1, card_compressed
+            c.slli          a0, 63
+            c.lwsp          a0, 8(sp)
+            c.ldsp          a0, 8(sp)
+            c.jr            a1
+            c.mv            a0, a2
+            c.ebreak
+            c.jalr          a1
+            c.add           a0, a2
+            c.swsp          a2, 8(sp)
+            c.sdsp          a2, 8(sp)
+            .balign 4
+            .option pop
+
+            .bss
+            .balign 8
+card_data:  .zero 8
