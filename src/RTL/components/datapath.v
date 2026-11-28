@@ -1,6 +1,8 @@
 
 // datapath.v
-module datapath (
+module datapath #(
+    parameter [63:0] RESET_PC = 64'h0
+) (
     input         clk, reset,
     input [1:0]   ResultSrc,
     input         ALUSrc, RegWrite,
@@ -41,7 +43,7 @@ mux2 #(64)     jalrmux (PCNext, {ALUResult[63:1], 1'b0}, JalrE, PCJalr);
 
 // stallF - should be wired from hazard unit
 wire StallF, StallD; // remove it after adding hazard unit.
-reset_ff #(64) pcreg(clk, reset, StallF, PCJalr, PC);
+reset_ff #(.WIDTH(64), .RESET_VALUE(RESET_PC)) pcreg(clk, reset, StallF, PCJalr, PC);
 adder          pcadd4(PC, 64'd4, PCPlus4);
 
 // Pipeline Register 1 -> Fetch | Decode

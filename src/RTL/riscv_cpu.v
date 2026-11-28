@@ -1,7 +1,9 @@
 
 // riscv_cpu.v - pipelined RISC-V CPU Processor
 
-module riscv_cpu (
+module riscv_cpu #(
+    parameter [63:0] RESET_PC = 64'h0
+) (
     input         clk, reset,
     output [63:0] PC,
     input  [31:0] Instr,
@@ -22,7 +24,7 @@ controller  c   (InstrD[6:0], InstrD[14:12], InstrD[30],
                 ResultSrc, MemWrite, ALUSrc,
                 RegWrite, Branch, Jump, Jalr, ImmSrc, ALUControl);
 
-datapath    dp  (clk, reset, ResultSrc,
+datapath #(.RESET_PC(RESET_PC)) dp (clk, reset, ResultSrc,
                 ALUSrc, RegWrite, ImmSrc, ALUControl, Branch, Jump, Jalr, MemWrite, MemWriteM,
                 PC, Instr, InstrD, Mem_WrAddr, Mem_WrData, ReadData, Result, PCW, ALUResultW, WriteDataW,funct3);
 

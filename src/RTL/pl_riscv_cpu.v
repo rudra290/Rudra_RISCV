@@ -1,7 +1,9 @@
 
 // pl_riscv_cpu.v - Top Module to test riscv_cpu
 
-module pl_riscv_cpu (
+module pl_riscv_cpu #(
+    parameter [63:0] RESET_PC = 64'h0
+) (
     input         clk, reset,
     input         Ext_MemWrite,
     input  [63:0] Ext_WriteData, Ext_DataAdr,
@@ -17,7 +19,7 @@ wire [ 2:0] Store, funct3;
 wire        MemWrite_cpu;
 
 // instantiate processor and memories
-riscv_cpu rvcpu    (clk, reset, PC, Instr,
+riscv_cpu #(.RESET_PC(RESET_PC)) rvcpu (clk, reset, PC, Instr,
                     MemWrite_cpu, DataAdr_cpu,
                     WriteData_cpu, ReadData, Result,
                     funct3, PCW, ALUResultW, WriteDataW);
