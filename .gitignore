@@ -1,5 +1,6 @@
 uv.lock
 .codex/skills/rtl-low-power-optimizer/SKILL.md
-script/__pycache__/sim.cpython-312.pyc
-script/__pycache__/__init__.cpython-312.pyc
+script/__pycache__/*
 .codex/skills/Smart-git-commit/SKILL.md
+results.txt
+__pycache__/*
