@@ -2,6 +2,17 @@
 
 module tb;
 
+string waveform_path;
+
+initial begin
+    if ($value$plusargs("waveform=%s", waveform_path)) begin
+        $dumpfile(waveform_path);
+    end else begin
+        $dumpfile("Output/waveform.vcd");
+    end
+    $dumpvars(0, tb);
+end
+
 // registers to send data
 reg clk;
 reg reset;

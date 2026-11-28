@@ -47,13 +47,13 @@ uv run sim
 
 Setup syncs the Python environment from `uv.lock` and uses `apt-get` or `dnf` to install missing simulation tools when available. On other systems, provide Verilator 5 or later, GNU Make, and a C++ compiler with C++20 coroutine support on `PATH` before running setup. Use a distribution package or the [Verilator installation guide](https://verilator.org/guide/latest/install.html) if your package manager provides an older version.
 
-`uv run help` lists the project commands. `uv run sim` invokes `run.py`, builds the testbench in a temporary directory, and reports `PASS` or `FAIL`. You can also invoke the same runner with `uv run run.py sim`. See [`script/AGENTS.md`](script/AGENTS.md) for how to add commands.
+`uv run help` lists the project commands. `uv run sim` invokes `run.py`, builds the testbench in a temporary directory, writes the waveform to `Output/waveform.vcd`, and reports `PASS` or `FAIL`. You can also invoke the same runner with `uv run run.py sim`. See [`script/AGENTS.md`](script/AGENTS.md) for how to add commands.
 
 To run the steps manually:
 
 ```bash
 cd src/RTL
-verilator --binary --timing -Wall -Wno-fatal --top-module tb \
+verilator --binary --timing --trace --trace-structs -Wall -Wno-fatal --top-module tb \
   --Mdir /tmp/rudra-riscv-verilator -f rtl.f ../TB/tb.v
 cd ../..
 /tmp/rudra-riscv-verilator/Vtb

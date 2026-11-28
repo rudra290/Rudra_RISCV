@@ -18,6 +18,9 @@ def main() -> int:
         )
         return 127
 
+    output_dir = ROOT / "Output"
+    output_dir.mkdir(parents=True, exist_ok=True)
+
     with tempfile.TemporaryDirectory(prefix="rudra-riscv-verilator-") as build_dir:
         build = Path(build_dir)
         build_result = subprocess.run(
@@ -25,6 +28,8 @@ def main() -> int:
                 "verilator",
                 "--binary",
                 "--timing",
+                "--trace",
+                "--trace-structs",
                 "-Wall",
                 "-Wno-fatal",
                 "--top-module",
@@ -41,5 +46,9 @@ def main() -> int:
         if build_result.returncode:
             return build_result.returncode
 
-        simulation = subprocess.run([str(build / "Vtb")], cwd=ROOT, check=False)
+        simulation = subprocess.run(
+            [str(build / "Vtb"), f"+waveform={output_dir / 'waveform.vcd'}"],
+            cwd=ROOT,
+            check=False,
+        )
         return simulation.returncode
