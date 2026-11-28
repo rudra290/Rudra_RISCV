@@ -3,8 +3,10 @@
 
 module pl_reg_fd (
     input             clk, en, clr,
-    input      [31:0] InstrF, PCF, PCPlus4F,
-    output reg [31:0] InstrD, PCD, PCPlus4D
+    input      [31:0] InstrF,
+    input      [63:0] PCF, PCPlus4F,
+    output reg [31:0] InstrD,
+    output reg [63:0] PCD, PCPlus4D
 );
 
 initial begin

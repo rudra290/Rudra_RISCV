@@ -1,7 +1,7 @@
 
-// reset_ff.v - 32-bit resettable D flip-flop
+// reset_ff.v - 64-bit resettable D flip-flop
 
-module reset_ff #(parameter WIDTH = 32) (
+module reset_ff #(parameter WIDTH = 64) (
     input       clk, rst, clr,
     input       [WIDTH-1:0] d,
     output reg  [WIDTH-1:0] q

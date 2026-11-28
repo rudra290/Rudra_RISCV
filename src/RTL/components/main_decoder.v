@@ -16,8 +16,20 @@ reg [11:0] controls;
 always @(*) begin
     casez (op)
         // RegWrite_ImmSrc_ALUSrc_MemWrite_ResultSrc_ALUOp_Jump_Jalr_Branch
-        7'b0000011: controls = 12'b1_00_1_0_01_00_0_0_0; // lw
-        7'b0100011: controls = 12'b0_01_1_1_00_00_0_0_0; // sw
+        7'b0000011: begin
+            case (funct3)
+                3'b000, 3'b001, 3'b010, 3'b100, 3'b101: // LB, LH, LW, LBU, LHU
+                    controls = 12'b1_00_1_0_01_00_0_0_0;
+                default: controls = 12'b0;
+            endcase
+        end
+        7'b0100011: begin
+            case (funct3)
+                3'b000, 3'b001, 3'b010: // SB, SH, SW
+                    controls = 12'b0_01_1_1_00_00_0_0_0;
+                default: controls = 12'b0;
+            endcase
+        end
         7'b0110011: controls = 12'b1_xx_0_0_00_10_0_0_0; // R–type
         7'b1100011: begin // branch
             controls = 12'b0_10_0_0_00_01_0_0_1;

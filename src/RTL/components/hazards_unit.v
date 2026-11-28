@@ -29,7 +29,7 @@ always @(*) begin
 	else ForwardBE = 2'b00;
 end
 //Stall when a load hazard occurs:
-wire	lwStall = ResultSrcE[0] & ((Rs1D == RdE) | (Rs2D == RdE));
+wire	lwStall = (ResultSrcE == 2'b01) & (RdE != 0) & ((Rs1D == RdE) | (Rs2D == RdE));
 assign	StallF = lwStall;
 assign	StallD = lwStall;
 //Flush when a branch is taken or a load introduces a bubble:

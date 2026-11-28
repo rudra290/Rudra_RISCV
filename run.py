@@ -11,7 +11,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
     commands.add_parser("help", help="List available project commands.")
-    commands.add_parser("sim", help="Build and run the RV32I testbench.").set_defaults(
+    commands.add_parser("sim", help="Build and run the 64-bit RISC-V testbench.").set_defaults(
         handler=sim.main
     )
 

@@ -1,113 +1,43 @@
-//
-//// data_mem.v - data memory
-//
-//module data_mem #(parameter DATA_WIDTH = 32, ADDR_WIDTH = 32, MEM_SIZE = 64) (
-//    input       clk, wr_en,
-//    input [2:0] funct3,
-//    input       [ADDR_WIDTH-1:0] wr_addr, wr_data,
-//    output reg  [DATA_WIDTH-1:0] rd_data_mem
-//);
-//
-//// array of 64 32-bit data
-//reg [DATA_WIDTH-1:0] data_ram [0:MEM_SIZE-1];
-//
-//wire [ADDR_WIDTH-1:0] word_addr = wr_addr[DATA_WIDTH-1:2] % 64;
-//
-//// synchronous write logic
-//always @(posedge clk) begin
-//    if (wr_en) begin
-//        case (funct3)
-//            3'b000: begin // sb
-//                case (wr_addr[1:0])
-//                    2'b00: data_ram[word_addr][ 7: 0] = wr_data[7:0];
-//                    2'b01: data_ram[word_addr][15: 8] = wr_data[7:0];
-//                    2'b10: data_ram[word_addr][23:16] = wr_data[7:0];
-//                    2'b11: data_ram[word_addr][31:24] = wr_data[7:0];
-//                endcase
-//            end
-//            3'b010: data_ram[word_addr] <= wr_data; // sw
-//        endcase
-//    end
-//end
-//
-//always @(*) begin
-//    case (funct3)
-//        3'b000: begin // lb
-//            case (wr_addr[1:0])
-//                2'b00: rd_data_mem = {{24{data_ram[word_addr][ 7]}}, data_ram[word_addr][ 7: 0]};
-//                2'b01: rd_data_mem = {{24{data_ram[word_addr][15]}}, data_ram[word_addr][15: 8]};
-//                2'b10: rd_data_mem = {{24{data_ram[word_addr][23]}}, data_ram[word_addr][23:16]};
-//                2'b11: rd_data_mem = {{24{data_ram[word_addr][31]}}, data_ram[word_addr][31:24]};
-//            endcase
-//        end
-//        3'b100: begin // lbu
-//            case (wr_addr[1:0])
-//                2'b00: rd_data_mem = {24'b0, data_ram[word_addr][ 7: 0]};
-//                2'b01: rd_data_mem = {24'b0, data_ram[word_addr][15: 8]};
-//                2'b10: rd_data_mem = {24'b0, data_ram[word_addr][23:16]};
-//                2'b11: rd_data_mem = {24'b0, data_ram[word_addr][31:24]};
-//            endcase
-//        end
-//        3'b010: rd_data_mem = data_ram[word_addr]; // lw
-//        default: rd_data_mem = 32'bx;
-//    endcase
-//end
-//
-//endmodule
-
-module data_mem #(parameter DATA_WIDTH = 32, ADDR_WIDTH = 32, MEM_SIZE = 64) (
+module data_mem #(parameter DATA_WIDTH = 64, ADDR_WIDTH = 64, MEM_SIZE = 64) (
     input clk,
     input wr_en,
     input [2:0] funct3,
     input [ADDR_WIDTH-1:0] wr_addr,
     input [DATA_WIDTH-1:0] wr_data,
-    output [DATA_WIDTH-1:0] rd_data_mem
+    output reg [DATA_WIDTH-1:0] rd_data_mem
 );
 
-reg [DATA_WIDTH-1:0] data_ram [0:MEM_SIZE-1];
-wire [31:0] word_addr = wr_addr[DATA_WIDTH-1:2] % MEM_SIZE;
-wire [1:0] byte_offset = wr_addr[1:0];
-wire [DATA_WIDTH-1:0] curr_data = data_ram[word_addr];
+// MEM_SIZE counts 32-bit words. Addresses wrap within this local RAM.
+reg [31:0] data_ram [0:MEM_SIZE-1];
+localparam INDEX_WIDTH = (MEM_SIZE > 1) ? $clog2(MEM_SIZE) : 1;
+wire [ADDR_WIDTH-1:0] word_addr = (wr_addr >> 2) % MEM_SIZE;
+wire [INDEX_WIDTH-1:0] index = word_addr[INDEX_WIDTH-1:0];
+wire [4:0] byte_bit = {wr_addr[1:0], 3'b000};
+wire [4:0] half_bit = {wr_addr[1], 4'b0000};
 
-// Optimized write logic
 always @(posedge clk) begin
     if (wr_en) begin
         case (funct3)
-            3'b000: begin // SB
-                case (byte_offset)
-                    2'b00: data_ram[word_addr][7:0]   <= wr_data[7:0];
-                    2'b01: data_ram[word_addr][15:8]  <= wr_data[7:0];
-                    2'b10: data_ram[word_addr][23:16] <= wr_data[7:0];
-                    2'b11: data_ram[word_addr][31:24] <= wr_data[7:0];
-                endcase
-            end
-            3'b001: begin // SH
-                if (!byte_offset[1]) 
-                    data_ram[word_addr][15:0]  <= wr_data[15:0];
-                else 
-                    data_ram[word_addr][31:16] <= wr_data[15:0];
-            end
-            3'b010: data_ram[word_addr] <= wr_data; // SW
+            3'b000: data_ram[index][byte_bit +: 8]  <= wr_data[7:0];  // SB
+            3'b001: data_ram[index][half_bit +: 16] <= wr_data[15:0]; // SH
+            3'b010: data_ram[index] <= wr_data[31:0];                 // SW
+            default: ;
         endcase
     end
 end
 
-// Optimized read logic
-wire [7:0] byte_data = byte_offset[1] ? 
-                       (byte_offset[0] ? curr_data[31:24] : curr_data[23:16]) :
-                       (byte_offset[0] ? curr_data[15:8]  : curr_data[7:0]);
-
-wire [15:0] half_data = byte_offset[1] ? curr_data[31:16] : curr_data[15:0];
-
-wire [31:0] byte_ext = funct3[2] ? {24'b0, byte_data} : 
-                                  {{24{byte_data[7]}}, byte_data};
-
-wire [31:0] half_ext = funct3[2] ? {16'b0, half_data} : 
-                                  {{16{half_data[15]}}, half_data};
-
-assign rd_data_mem = (funct3[1:0] == 2'b00) ? byte_ext :
-                    (funct3[1:0] == 2'b01) ? half_ext :
-                    (funct3[1:0] == 2'b10) ? curr_data :
-                    32'b0;
+wire [31:0] word_data = data_ram[index];
+wire [7:0] byte_data = word_data[byte_bit +: 8];
+wire [15:0] half_data = word_data[half_bit +: 16];
+always @(*) begin
+    case (funct3)
+        3'b000: rd_data_mem = {{(DATA_WIDTH-8){byte_data[7]}}, byte_data};     // LB
+        3'b001: rd_data_mem = {{(DATA_WIDTH-16){half_data[15]}}, half_data};  // LH
+        3'b010: rd_data_mem = {{(DATA_WIDTH-32){word_data[31]}}, word_data};  // LW
+        3'b100: rd_data_mem = {{(DATA_WIDTH-8){1'b0}}, byte_data};           // LBU
+        3'b101: rd_data_mem = {{(DATA_WIDTH-16){1'b0}}, half_data};          // LHU
+        default: rd_data_mem = 0;
+    endcase
+end
 
 endmodule

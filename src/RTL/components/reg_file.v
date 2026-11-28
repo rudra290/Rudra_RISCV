@@ -1,11 +1,11 @@
 
-// reg_file.v - register file for single-cycle RISC-V CPU
-//              (with 32 registers, each of 32 bits)
+// reg_file.v - register file for pipelined RISC-V CPU
+//              (with 32 registers, each of 64 bits)
 //              having two read ports, one write port
 //              write port is synchronous, read ports are combinational
 //              register 0 is hardwired to 0
 
-module reg_file #(parameter DATA_WIDTH = 32) (
+module reg_file #(parameter DATA_WIDTH = 64) (
     input       clk,
     input       wr_en,
     input       [4:0] rd_addr1, rd_addr2, wr_addr,

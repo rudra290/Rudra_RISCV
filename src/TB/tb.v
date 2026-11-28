@@ -17,86 +17,89 @@ end
 reg clk;
 reg reset;
 reg Ext_MemWrite;
-reg [31:0] Ext_WriteData, Ext_DataAdr;
+reg [63:0] Ext_WriteData, Ext_DataAdr;
 
 // Wire Ouputs from Instantiated Modules
-wire [31:0] WriteData, DataAdr, ReadData;
+wire [63:0] WriteData, DataAdr, ReadData;
 wire MemWrite;
-wire [31:0] PCW, Result, DataAdrW, WriteDataW;
+wire [63:0] PCW, Result, DataAdrW, WriteDataW;
 
 // Initialize Top Module
 pl_riscv_cpu uut (clk, reset, Ext_MemWrite, Ext_WriteData, Ext_DataAdr, MemWrite, WriteData, DataAdr, ReadData, PCW, Result, DataAdrW, WriteDataW);
 
+localparam [63:0] SIGN_BIT = 64'h8000_0000_0000_0000;
+localparam [63:0] MEM_BASE = 64'hffff_ffff_8000_0000;
+integer jal_visits = 0;
 integer fault_instrs = 0, i = 0, fw = 0, flag = 0;
 
 // Test the RISC-V processor:
 
-localparam ADDI_x0  =   32'h8;
-localparam ADDI     =   32'h10;
-localparam SLLI     =   32'h14;
-localparam SLTI     =   32'h18;
-localparam SLTIU    =   32'h1C;
-localparam XORI     =   32'h20;
-localparam SRLI     =   32'h24;
-localparam SRAI     =   32'h28;
-localparam ORI      =   32'h2C;
-localparam ANDI     =   32'h30;
+localparam ADDI_x0  =   64'h8;
+localparam ADDI     =   64'h10;
+localparam SLLI     =   64'h14;
+localparam SLTI     =   64'h18;
+localparam SLTIU    =   64'h1C;
+localparam XORI     =   64'h20;
+localparam SRLI     =   64'h24;
+localparam SRAI     =   64'h28;
+localparam ORI      =   64'h2C;
+localparam ANDI     =   64'h30;
 
-localparam ADD      =   32'h34;
-localparam SUB      =   32'h38;
-localparam SLL      =   32'h3C;
-localparam SLT      =   32'h40;
-localparam SLTU     =   32'h44;
-localparam XOR      =   32'h48;
-localparam SRL      =   32'h4C;
-localparam SRA      =   32'h50;
-localparam OR       =   32'h54;
-localparam AND      =   32'h58;
+localparam ADD      =   64'h34;
+localparam SUB      =   64'h38;
+localparam SLL      =   64'h3C;
+localparam SLT      =   64'h40;
+localparam SLTU     =   64'h44;
+localparam XOR      =   64'h48;
+localparam SRL      =   64'h4C;
+localparam SRA      =   64'h50;
+localparam OR       =   64'h54;
+localparam AND      =   64'h58;
 
-localparam LUI      =   32'h5C;
-localparam AUIPC    =   32'h60;
+localparam LUI      =   64'h5C;
+localparam AUIPC    =   64'h60;
 
-localparam SB       =   32'h64;
-localparam SH       =   32'h68;
-localparam SW       =   32'h6C;
+localparam SB       =   64'h64;
+localparam SH       =   64'h68;
+localparam SW       =   64'h6C;
 
-localparam LB       =   32'h70;
-localparam LH       =   32'h74;
-localparam LW       =   32'h78;
-localparam LBU      =   32'h7C;
-localparam LHU      =   32'h80;
+localparam LB       =   64'h70;
+localparam LH       =   64'h74;
+localparam LW       =   64'h78;
+localparam LBU      =   64'h7C;
+localparam LHU      =   64'h80;
 
-localparam BLT_IN   =   32'h90;
-localparam BLT_OUT  =   32'h9C;
+localparam BLT_IN   =   64'h90;
+localparam BLT_OUT  =   64'h9C;
 
-localparam BGE_IN   =   32'hAC;
-localparam BGE_OUT  =   32'hB8;
+localparam BGE_IN   =   64'hAC;
+localparam BGE_OUT  =   64'hB8;
 
-localparam BLTU_IN  =   32'hC8;
-localparam BLTU_OUT =   32'hD4;
+localparam BLTU_IN  =   64'hC8;
+localparam BLTU_OUT =   64'hD4;
 
-localparam BGEU_IN  =   32'hE4;
-localparam BGEU_OUT =   32'hF0;
+localparam BGEU_IN  =   64'hE4;
+localparam BGEU_OUT =   64'hF0;
 
-localparam BNE_IN   =   32'h100;
-localparam BNE_OUT  =   32'h10C;
+localparam BNE_IN   =   64'h100;
+localparam BNE_OUT  =   64'h10C;
 
-localparam BEQ_IN   =   32'h11C;
-localparam BEQ_OUT  =   32'h128;
+localparam BEQ_IN   =   64'h11C;
+localparam BEQ_OUT  =   64'h128;
 
-localparam JALR     =   32'h134;
-localparam JAL      =   32'h138;
+localparam JALR     =   64'h134;
+localparam JAL      =   64'h138;
 
 // generate clock to sequence tests
 always begin
-    clk <= 1; # 5; clk <= 0; # 5;
+    clk = 0; # 5; clk = 1; # 5;
 end
 
-// check results of simple RISC-V CPU (from asm_programs/rv32i_test.s) r32i_test.hex
+// check results of simple RISC-V CPU (from Output/rv64i_test.s)
 // performing standard instructions
 initial begin
     reset = 1;
-    Ext_MemWrite = 0; Ext_DataAdr = 32'b0; Ext_WriteData = 32'b0; #10;
+    Ext_MemWrite = 0; Ext_DataAdr = 64'b0; Ext_WriteData = 64'b0; #10;
     reset = 0;
 end
 
@@ -104,7 +107,7 @@ always @(negedge clk) begin
     case(PCW)
         ADDI_x0 : begin
             i = i + 1'b1;
-            if(Result === -3)  $display("1. addi implementation is correct for x0 ");
+            if(Result === -64'sd3)  $display("1. addi implementation is correct for x0 ");
             else begin
                 $display("1. addi implementation for x0 is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -122,7 +125,7 @@ always @(negedge clk) begin
 
         SLLI    : begin
             i = i + 1'b1;
-            if(Result === 64) $display("3. slli implementation is correct ");
+            if(Result === SIGN_BIT) $display("3. slli implementation is correct ");
             else begin
                 $display("3. slli implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -131,7 +134,7 @@ always @(negedge clk) begin
 
         SLTI    : begin
             i = i + 1'b1;
-            if(Result === 0) $display("4. slti implementation is correct ");
+            if(Result === 64'd1) $display("4. slti implementation is correct ");
             else begin
                 $display("4. slti implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -149,7 +152,7 @@ always @(negedge clk) begin
 
         XORI    : begin
             i = i + 1'b1;
-            if(Result === 2) $display("6. xori implementation is correct ");
+            if(Result === (SIGN_BIT | 64'd18)) $display("6. xori implementation is correct ");
             else begin
                 $display("6. xori implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -158,7 +161,7 @@ always @(negedge clk) begin
 
         SRLI    : begin
             i = i + 1'b1;
-            if(Result === 536870911) $display("7. srli implementation is correct ");
+            if(Result === 64'd1) $display("7. srli implementation is correct ");
             else begin
                 $display("7. srli implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -167,7 +170,7 @@ always @(negedge clk) begin
 
         SRAI    : begin
             i = i + 1'b1;
-            if(Result === -1) $display("8. srai implementation is correct ");
+            if(Result === 64'hffff_ffff_8000_0000) $display("8. srai implementation is correct ");
             else begin
                 $display("8. srai implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -176,7 +179,7 @@ always @(negedge clk) begin
 
         ORI    : begin
             i = i + 1'b1;
-            if(Result === -1) $display("9. ori implementation is correct ");
+            if(Result === -64'sd1) $display("9. ori implementation is correct ");
             else begin
                 $display("9. ori implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -194,7 +197,7 @@ always @(negedge clk) begin
 
         ADD    : begin
             i = i + 1'b1;
-            if(Result === 17) $display("11. add implementation is correct ");
+            if(Result === (SIGN_BIT + 64'd127)) $display("11. add implementation is correct ");
             else begin
                 $display("11. add implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -203,7 +206,7 @@ always @(negedge clk) begin
 
         SUB    : begin
             i = i + 1'b1;
-            if(Result === 15) $display("12. sub implementation is correct ");
+            if(Result === (SIGN_BIT - 64'd127)) $display("12. sub implementation is correct ");
             else begin
                 $display("12. sub implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -213,7 +216,7 @@ always @(negedge clk) begin
 
         SLL    : begin
             i = i + 1'b1;
-            if(Result === 32) $display("13. sll implementation is correct ");
+            if(Result === SIGN_BIT) $display("13. sll implementation is correct ");
             else begin
                 $display("13. sll implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -222,7 +225,7 @@ always @(negedge clk) begin
 
         SLT    : begin
             i = i + 1'b1;
-            if(Result === 0) $display("14. slt implementation is correct ");
+            if(Result === 64'd1) $display("14. slt implementation is correct ");
             else begin
                 $display("14. slt implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -231,7 +234,7 @@ always @(negedge clk) begin
 
         SLTU    : begin
             i = i + 1'b1;
-            if(Result === 1) $display("15. sltu implementation is correct ");
+            if(Result === 64'd0) $display("15. sltu implementation is correct ");
             else begin
                 $display("15. sltu implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -240,7 +243,7 @@ always @(negedge clk) begin
 
         XOR    : begin
             i = i + 1'b1;
-            if(Result === 17) $display("16. xor implementation is correct ");
+            if(Result === 64'h7fff_ffff_ffff_fffd) $display("16. xor implementation is correct ");
             else begin
                 $display("16. xor implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -249,7 +252,7 @@ always @(negedge clk) begin
 
         SRL    : begin
             i = i + 1'b1;
-            if(Result === 8) $display("17. srl implementation is correct ");
+            if(Result === 64'd1) $display("17. srl implementation is correct ");
             else begin
                 $display("17. srl implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -258,7 +261,7 @@ always @(negedge clk) begin
 
         SRA    : begin
             i = i + 1'b1;
-            if(Result === 8) $display("18. sra implementation is correct ");
+            if(Result === -64'sd1) $display("18. sra implementation is correct ");
             else begin
                 $display("18. sra implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -267,7 +270,7 @@ always @(negedge clk) begin
 
         OR    : begin
             i = i + 1'b1;
-            if(Result === 17) $display("19. or implementation is correct ");
+            if(Result === (SIGN_BIT | 64'd127)) $display("19. or implementation is correct ");
             else begin
                 $display("19. or implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -276,7 +279,7 @@ always @(negedge clk) begin
 
         AND    : begin
             i = i + 1'b1;
-            if(Result === 0) $display("20. and implementation is correct ");
+            if(Result === SIGN_BIT) $display("20. and implementation is correct ");
             else begin
                 $display("20. and implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -285,7 +288,7 @@ always @(negedge clk) begin
 
         LUI    : begin
             i = i + 1'b1;
-            if(Result === 32'h02000000) $display("21. lui implementation is correct ");
+            if(Result === MEM_BASE) $display("21. lui implementation is correct ");
             else begin
                 $display("21. lui implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -294,7 +297,7 @@ always @(negedge clk) begin
 
         AUIPC    : begin
             i = i + 1'b1;
-            if(Result === 32'h02000060) $display("22. auipc implementation is correct ");
+            if(Result === (MEM_BASE + 64'h60)) $display("22. auipc implementation is correct ");
             else begin
                 $display("22. auipc implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -304,7 +307,7 @@ always @(negedge clk) begin
 
         SB      : begin
             i = i + 1'b1;
-            if(Result === 33 && WriteDataW === 1)
+            if(Result === (MEM_BASE + 64'd33) && WriteDataW === -64'sd3)
                 $display("23. sb implementation is correct");
             else begin
                 $display("23. sb implementation is incorrect");
@@ -314,7 +317,7 @@ always @(negedge clk) begin
 
         SH      : begin
             i = i + 1'b1;
-            if(Result === 38 && WriteDataW === -3)
+            if(Result === (MEM_BASE + 64'd38) && WriteDataW === -64'sd3)
                 $display("24. sh implementation is correct");
             else begin
                 $display("24. sh implementation is incorrect");
@@ -324,7 +327,7 @@ always @(negedge clk) begin
 
         SW      : begin
             i = i + 1'b1;
-            if(Result === 40 && WriteDataW === 16)
+            if(Result === (MEM_BASE + 64'd40) && WriteDataW === (SIGN_BIT - 64'd127))
                 $display("25. sw implementation is correct");
             else begin
                 $display("25. sw implementation is incorrect");
@@ -334,7 +337,7 @@ always @(negedge clk) begin
 
         LB      : begin
             i = i + 1'b1;
-            if(DataAdrW === 33 & Result === 1 ) $display ("26. lb implementation is correct");
+            if(DataAdrW === (MEM_BASE + 64'd33) & Result === -64'sd3) $display ("26. lb implementation is correct");
             else begin
                 $display("26. lb implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -343,7 +346,7 @@ always @(negedge clk) begin
 
         LH      : begin
             i = i + 1'b1;
-            if(DataAdrW === 38 & Result === -3 ) $display ("27. lh implementation is correct");
+            if(DataAdrW === (MEM_BASE + 64'd38) & Result === -64'sd3 ) $display ("27. lh implementation is correct");
             else begin
                 $display("27. lh implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -352,7 +355,7 @@ always @(negedge clk) begin
 
         LW      : begin
             i = i + 1'b1;
-            if(DataAdrW === 40 & Result === 16) $display ("28. lw implementation is correct");
+            if(DataAdrW === (MEM_BASE + 64'd40) & Result === -64'sd127) $display ("28. lw implementation is correct");
             else begin
                 $display("28. lw implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -361,7 +364,7 @@ always @(negedge clk) begin
 
         LBU      : begin
             i = i + 1'b1;
-            if(DataAdrW === 33 & Result === 1) $display ("29. lbu implementation is correct");
+            if(DataAdrW === (MEM_BASE + 64'd33) & Result === 64'hfd) $display ("29. lbu implementation is correct");
             else begin
                 $display("29. lbu implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -370,7 +373,7 @@ always @(negedge clk) begin
 
         LHU     : begin
             i = i + 1'b1;
-            if(DataAdrW === 38 & Result === 32'h0000FFFD) $display ("30. lhu implementation is correct");
+            if(DataAdrW === (MEM_BASE + 64'd38) & Result === 64'h0000FFFD) $display ("30. lhu implementation is correct");
             else begin
                 $display("30. lhu implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -378,7 +381,7 @@ always @(negedge clk) begin
         end
 
         BLT_IN : begin
-            if(Result <= 32'hA) $display("31. blt is executing");
+            if(Result <= 64'hA) $display("31. blt is executing");
             else begin
                 $display("blt struck in loop");
                 flag = 1;
@@ -395,7 +398,7 @@ always @(negedge clk) begin
         end
 
         BGE_IN : begin
-            if(Result <= 32'hB) $display("32. bge is executing");
+            if(Result <= 64'hB) $display("32. bge is executing");
             else begin
                 $display("bge struck in loop");
                 flag = 1;
@@ -404,7 +407,7 @@ always @(negedge clk) begin
 
         BGE_OUT : begin
             i = i + 1'b1;
-            if(Result === -6) $display("32. bge implementation is correct");
+            if(Result === -64'sd6) $display("32. bge implementation is correct");
             else begin
                 $display("32. bge implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -421,7 +424,7 @@ always @(negedge clk) begin
 
         BLTU_OUT : begin
             i = i + 1'b1;
-            if(Result === 5) $display("33. bltu implementation is correct ");
+            if(Result === (SIGN_BIT + 64'd1)) $display("33. bltu implementation is correct ");
             else begin
                 $display("33. bltu implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -479,9 +482,14 @@ always @(negedge clk) begin
             end
         end
 
+        64'h130 : begin
+            $display("JALR executed the skipped instruction at PC 0x130");
+            flag = 1;
+        end
+
         JALR     : begin
             i = i + 1'b1;
-            if (Result === 32'h130) $display("37. jalr implementation is correct ");
+            if (Result === 64'h130) $display("37. jalr implementation is correct ");
             else begin
                 $display("37. jalr implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -489,8 +497,9 @@ always @(negedge clk) begin
         end
 
         JAL     : begin
-            i = i + 1'b1;
-            if (Result === 32'h13C ) $display("38. jal implementation is correct ");
+            jal_visits = jal_visits + 1;
+            if (jal_visits == 1) i = i + 1;
+            if (Result === 64'h13C ) $display("38. jal implementation is correct ");
             else begin
                 $display("38. jal implementation is incorrect");
                 fault_instrs = fault_instrs + 1'b1;
@@ -498,11 +507,11 @@ always @(negedge clk) begin
         end
 
     endcase
-    if (i >= 38 || flag == 1) begin
+    if (jal_visits == 2 || flag == 1) begin
         fw = $fopen("results.txt", "w");
         if (fw == 0) $fatal(1, "FAIL: could not open results.txt");
 
-        if (fault_instrs !== 0 || flag == 1 || i < 38) begin
+        if (fault_instrs !== 0 || flag == 1 || i != 38) begin
             $display("FAIL: %0d faulty instruction(s), %0d checks completed", fault_instrs, i);
             $fdisplay(fw, "FAIL: %0d faulty instruction(s), %0d checks completed", fault_instrs, i);
             $fclose(fw);

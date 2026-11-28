@@ -1,16 +1,16 @@
 
-// riscv_cpu.v - single-cycle RISC-V CPU Processor
+// riscv_cpu.v - pipelined RISC-V CPU Processor
 
 module riscv_cpu (
     input         clk, reset,
-    output [31:0] PC,
+    output [63:0] PC,
     input  [31:0] Instr,
     output        MemWriteM,
-    output [31:0] Mem_WrAddr, Mem_WrData,
-    input  [31:0] ReadData,
-    output [31:0] Result,
+    output [63:0] Mem_WrAddr, Mem_WrData,
+    input  [63:0] ReadData,
+    output [63:0] Result,
     output [ 2:0] funct3,
-    output [31:0] PCW, ALUResultW, WriteDataW
+    output [63:0] PCW, ALUResultW, WriteDataW
 );
 
 wire        ALUSrc, RegWrite, Branch, Jump, Jalr, MemWrite;

@@ -1,49 +1,43 @@
-#Test all instructions of rv32i isa for RISC-V processor:
-#Instructions                                   #Calculation                    #PC         #Note
+# Exercise the existing integer instruction subset with XLEN=64.
+            .text
+            .option norvc
+main:       addi    x1, x0, 127        # Register shifts use 127 modulo 64.
+            addi    x2, x0, 16
+            addi    x3, x0, -3
+            addi    x4, x0, 0
 
-# I type instruction related to register file
-main:       addi    x1, x0, 1                   # x1 = 1                        0           #initialized reg 1
-            addi    x2, x0, 16                  # x2 = 16                       4           #initialized reg 2
-            addi    x3, x0, -3                  # x3 = -3                       8           #initialized reg 3
-            addi    x4, x0, 0                   # x4 = 0                        C           #reg for status
+            addi    x5, x3, 12
+            slli    x6, x2, 59         # x6 = 1 << 63
+            slti    x7, x6, -16
+            sltiu   x8, x6, -16
+            xori    x9, x6, 18
+            srli    x10, x6, 63
+            srai    x11, x6, 32
+            ori     x12, x3, 3
+            andi    x13, x3, 3
 
-            addi    x5, x3, 12                  # x5 = (-3+12) = 9              10
-            slli    x6, x2, 2                   # x6 = (16 << 2) = 64           14
-            slti    x7, x2, -16                 # x7 = (16 > -16) = 0           18
-            sltiu   x8, x2, -16                 # x8 = (u(16) < u(-16))= 1      1C
-            xori    x9, x2, 18                  # x9 = (16 XOR 18) = 2          20
-            srli    x10,x3, 3                   # x10= (-3 >>3) = 536870911     24          #sign changed
-            srai    x11,x3, 3                   # x11= (-3 >>> 3) = -1          28          #sign not changed
-            ori     x12,x3, 3                   # x12= (-3 | 3) = -1            2c
-            andi    x13,x3, 3                   # x13= (-3 & 3) = 1             30
+            add     x14, x6, x1
+            sub     x15, x6, x1        # x15 = 0x7fffffffffffff81
+            sll     x16, x3, x1        # x16 = 1 << 63
+            slt     x17, x6, x1
+            sltu    x18, x6, x1
+            xor     x19, x6, x3
+            srl     x20, x6, x1
+            sra     x21, x6, x1
+            or      x22, x6, x1
+            and     x23, x6, x3
 
-            # R type instructions
-            add     x14, x2, x1                 # x14= (16 + 1) = 17            34
-            sub     x15, x2, x1                 # x15= (16 - 1) = 15            38
-            sll     x16, x2, x1                 # x16= (16 << 1) = 32           3c
-            slt     x17, x2, x3                 # x17= (16 > -3) = 0            40
-            sltu    x18, x2, x3                 # x18= (u(16) < u(-3)) = 1      44
-            xor     x19, x2, x1                 # x19= (16 XOR 1) = 17          48
-            srl     x20, x2, x1                 # x20= (16 >> 1) = 8            4C
-            sra     x21, x2, x1                 # x21= (16 >>> 1) = 8           50
-            or      x22, x2, x1                 # x22= (16 OR 1) = 17           54
-            and     x23, x2, x1                 # x23= (16 AND 1) = 0           58
+            lui     x24, 0x80000       # x24 = 0xffffffff80000000
+            auipc   x25, 0x80000       # x25 = x24 + 0x60
 
-            # U type instruction
-            lui     x24, 0x2000                 # x24= 0x02000_000              5C
-            auipc   x25, 0x2000                 # x25= 0x02000_060              60
-
-            #S type instruction
-            sb      x1,  17(x2)                 # (17 + 16) = [33] = 1          64
-            sh      x3,  22(x2)                 # (22 + 16) = [38] = -3         68
-            sw      x2,  24(x2)                 # (24 + 16) = [40] = 16         6C
-
-            # I type instruction for load
-            lb      x26, 36(x3)                 # x26 =[36 - 3]= 1              70
-            lh      x27, 41(x3)                 # x27 =[41 - 3]= -3             74
-            lw      x28, 43(x3)                 # x28 =[43 - 3]= 16             78
-            lbu     x29, 36(x3)                 # x29 =[36 - 3]= 1              7C
-            lhu     x30, 41(x3)                 # x30 =[41 - 3]= 0x0000FFFD     80
+            sb      x3, -63(x25)       # Store 0xfd at x24 + 33.
+            sh      x3, -58(x25)       # Store 0xfffd at x24 + 38.
+            sw      x15, -56(x25)      # Store 0xffffff81 at x24 + 40.
+            lb      x26, 33(x24)
+            lh      x27, 38(x24)
+            lw      x28, 40(x24)       # Sign-extend bit 31.
+            lbu     x29, 33(x24)
+            lhu     x30, 38(x24)
 
             # Branch instructions
             addi    x4,  x0, 0                  #                               84
@@ -63,12 +57,12 @@ target_2:   addi    x4,  x4, 1                  # x4 = B                        
             add     x9,  x0, x9                 # x9 = -6                       B8
 
             addi    x4,  x0, 0                  #                               BC
-            addi    x10, x0, 1                  #                               C0
-            addi    x11, x0, 5                  #                               C4
+            addi    x10, x16, -3                # 0x7ffffffffffffffd            C0
+            addi    x11, x16, 1                 # 0x8000000000000001            C4
 target_3:   addi    x4,  x4, 1                  # x4 = 4                        C8
             addi    x10, x10, 1                 #                               CC
             bltu    x10, x11, target_3          #                               D0
-            add     x10, x0, x10                # x10 = 5                       D4
+            add     x10, x0, x10                # x10 = 0x8000000000000001      D4
 
             addi    x4,  x0, 0                  #                               D8
             addi    x12, x0, 1                  #                               DC
@@ -96,7 +90,7 @@ target_6:   addi    x4,  x4, 1                  # x4 = 2                        
 
 
             # J type instruction
-            jalr    x31, x0, 308                # x31 = 130                     12C
+            jalr    x31, x0, 309                # clear target bit 0, link = 0x130
             addi    x4 , x0, -1                 # shouldn't execute          130
             add     x31, x0, x31                # x31 = 130                     134
 
