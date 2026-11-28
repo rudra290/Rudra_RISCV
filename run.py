@@ -1,8 +1,25 @@
 import argparse
 from pathlib import Path
+import re
 import sys
 
 from script import sim
+
+
+def parse_isa(value: str) -> list[str]:
+    match = re.fullmatch(r"RV64([A-Z0-9]+(?:_[A-Z0-9]+)*)", value.upper(), re.ASCII)
+    if match is None:
+        raise argparse.ArgumentTypeError("expected an RV64 selector such as RV64M or RV64IMAC_Zicsr")
+
+    extensions = []
+    for group in match[1].split("_"):
+        if len(group) > 1 and group[0] in "ZSX" and group[1].isalpha():
+            extensions.append(group.capitalize())
+        elif group.isalpha() and not any(letter in "ZSX" for letter in group[:-1]):
+            extensions.extend(group)
+        else:
+            raise argparse.ArgumentTypeError(f"invalid extension group {group!r}; use RV64IM_Zicsr syntax")
+    return list(dict.fromkeys(extensions))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -11,9 +28,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
     commands.add_parser("help", help="List available project commands.")
-    commands.add_parser("sim", help="Build and run the 64-bit RISC-V testbench.").set_defaults(
-        handler=sim.main
+    simulate = commands.add_parser("sim", help="Run the testbenches selected by an RV64 ISA string.")
+    simulate.add_argument(
+        "isa", nargs="?", default="RV64" + "".join(sim.TESTBENCHES), type=parse_isa, metavar="ISA",
+        help="for example RV64I, RV64M, RV64IM, or RV64IMAC_Zicsr (default: %(default)s). "
+             f"Available testbenches: {', '.join(sim.TESTBENCHES)}.",
     )
+    simulate.set_defaults(handler=sim.main)
 
     if argv is None:
         argv = sys.argv[1:]
@@ -21,11 +42,15 @@ def main(argv: list[str] | None = None) -> int:
         if launcher in commands.choices:
             argv = [launcher, *argv]
 
+    if argv == ["sim", "help"]:
+        simulate.print_help()
+        return 0
+
     args = parser.parse_args(argv)
     if args.command in (None, "help"):
         parser.print_help()
         return 0
-    return args.handler()
+    return args.handler(args.isa)
 
 
 if __name__ == "__main__":

@@ -5,3 +5,4 @@ script/__pycache__/*
 results.txt
 __pycache__/*
 Output/waveform.vcd
+Output/waveform_rv64*.vcd
