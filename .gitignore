@@ -4,3 +4,4 @@ script/__pycache__/*
 .codex/skills/Smart-git-commit/SKILL.md
 results.txt
 __pycache__/*
+Output/waveform.vcd
