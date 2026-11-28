@@ -6,7 +6,7 @@ A 5-stage pipelined **RV32I RISC-V** processor implemented in Verilog HDL, featu
 
 ## Source file list
 
-[`src/RTL/rtl.f`](src/RTL/rtl.f) lists all RTL source files using paths relative to the repository root. Run the commands below from the repository root so the file paths and the instruction memory image (`Output/rv32i_test.hex`) resolve correctly.
+[`src/RTL/rtl.f`](src/RTL/rtl.f) lists RTL source paths relative to `src/RTL`. Invoke tools from that directory to resolve the file list. Run the resulting simulation from the repository root so the instruction image (`Output/rv32i_test.hex`) resolves correctly.
 
 ---
 
@@ -29,23 +29,42 @@ The processor implements a classic **5-stage pipeline**:
 
 ## Compilation & Linting
 
-Run from the repository root:
+### Lint with Verilator
+```bash
+cd src/RTL
+verilator --lint-only -Wall -Wno-fatal --top-module pl_riscv_cpu -f rtl.f
+```
+
+### Run the testbench with Verilator
+
+For a fresh clone, install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run these commands from the repository root:
+
+```bash
+python3 setup.py
+uv run help
+uv run sim
+```
+
+Setup syncs the Python environment from `uv.lock` and uses `apt-get` or `dnf` to install missing simulation tools when available. On other systems, provide Verilator 5 or later, GNU Make, and a C++ compiler with C++20 coroutine support on `PATH` before running setup. Use a distribution package or the [Verilator installation guide](https://verilator.org/guide/latest/install.html) if your package manager provides an older version.
+
+`uv run help` lists the project commands. `uv run sim` invokes `run.py`, builds the testbench in a temporary directory, and reports `PASS` or `FAIL`. You can also invoke the same runner with `uv run run.py sim`. See [`script/AGENTS.md`](script/AGENTS.md) for how to add commands.
+
+To run the steps manually:
+
+```bash
+cd src/RTL
+verilator --binary --timing -Wall -Wno-fatal --top-module tb \
+  --Mdir /tmp/rudra-riscv-verilator -f rtl.f ../TB/tb.v
+cd ../..
+/tmp/rudra-riscv-verilator/Vtb
+```
+
+Verilator currently emits RTL/testbench warnings; `-Wno-fatal` keeps those warnings visible without treating them as build errors.
 
 ### Compile with Icarus Verilog
 ```bash
-iverilog -Wall -s pl_riscv_cpu -o Output/pl_riscv_cpu.vvp -f src/RTL/rtl.f
+cd src/RTL
+iverilog -Wall -s tb -o /tmp/riscv-sim.vvp -f rtl.f ../TB/tb.v
+cd ../..
+vvp /tmp/riscv-sim.vvp
 ```
-
-### Lint with Verilator
-```bash
-verilator --lint-only -Wall --top-module pl_riscv_cpu -f src/RTL/rtl.f
-```
-
-To run a simulation with a testbench, include it alongside the RTL file list. For example, with Icarus Verilog:
-
-```bash
-iverilog -Wall -s tb -o Output/sim.vvp -f src/RTL/rtl.f src/TB/tb.v
-vvp Output/sim.vvp
-```
-
-Replace `tb` and `src/TB/tb.v` with your testbench module and file.
