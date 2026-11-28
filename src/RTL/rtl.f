@@ -1,0 +1,23 @@
+# RTL sources, relative to the repository root
+src/RTL/pl_riscv_cpu.v
+src/RTL/riscv_cpu.v
+src/RTL/instr_mem.v
+src/RTL/data_mem.v
+src/RTL/components/adder.v
+src/RTL/components/alu.v
+src/RTL/components/alu_decoder.v
+src/RTL/components/branching_unit.v
+src/RTL/components/controller.v
+src/RTL/components/datapath.v
+src/RTL/components/hazards_unit.v
+src/RTL/components/imm_extend.v
+src/RTL/components/main_decoder.v
+src/RTL/components/mux2.v
+src/RTL/components/mux3.v
+src/RTL/components/mux4.v
+src/RTL/components/pl_reg_de.v
+src/RTL/components/pl_reg_em.v
+src/RTL/components/pl_reg_fd.v
+src/RTL/components/pl_reg_mw.v
+src/RTL/components/reg_file.v
+src/RTL/components/reset_ff.v

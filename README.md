@@ -4,43 +4,9 @@ A 5-stage pipelined **RV32I RISC-V** processor implemented in Verilog HDL, featu
 
 ---
 
-## Directory Structure
+## Source file list
 
-```text
-Rudra_RISCV/
-├── Docs/                        # Design specifications, architecture notes, and references
-├── Output/                      # Build artifacts, hex machine code, and test assembly
-│   ├── rv32i_test.hex           # RV32I machine code loaded by instruction memory
-│   └── rv32i_test.s             # RV32I assembly test program
-├── Scripts/                     # Python scripts for simulation and automation
-├── src/
-│   ├── RTL/                     # Verilog / SystemVerilog RTL source files
-│   │   ├── pl_riscv_cpu.v       # Top-level wrapper (CPU + instruction & data memories)
-│   │   ├── riscv_cpu.v          # Pipelined RV32I CPU core (controller + datapath)
-│   │   ├── instr_mem.v          # Instruction memory ($readmemh from Output/rv32i_test.hex)
-│   │   ├── data_mem.v           # Data memory (byte, halfword, and word load/store support)
-│   │   └── components/          # Modular CPU building blocks
-│   │       ├── adder.v          # Parameterized 32-bit adder
-│   │       ├── alu.v            # Arithmetic Logic Unit
-│   │       ├── alu_decoder.v    # ALU operation decoder
-│   │       ├── branching_unit.v # Branch condition evaluator (Execute stage)
-│   │       ├── controller.v     # Main + ALU decoder controller
-│   │       ├── datapath.v       # 5-stage pipelined datapath
-│   │       ├── hazards_unit.v   # Forwarding, stall, and flush hazard unit
-│   │       ├── imm_extend.v     # Immediate sign-extender (I, S, B, J, U types)
-│   │       ├── main_decoder.v   # Instruction opcode decoder
-│   │       ├── mux2.v           # 2-to-1 multiplexer
-│   │       ├── mux3.v           # 3-to-1 multiplexer (forwarding muxes)
-│   │       ├── mux4.v           # 4-to-1 multiplexer (writeback result mux)
-│   │       ├── pl_reg_fd.v      # Fetch -> Decode pipeline register
-│   │       ├── pl_reg_de.v      # Decode -> Execute pipeline register
-│   │       ├── pl_reg_em.v      # Execute -> Memory pipeline register
-│   │       ├── pl_reg_mw.v      # Memory -> Writeback pipeline register
-│   │       ├── reg_file.v       # 32 x 32-bit register file (2 read, 1 sync write)
-│   │       └── reset_ff.v       # Resettable D flip-flop with enable/clear (PC register)
-│   └── TB/                      # Verilog / SystemVerilog testbenches
-└── README.md
-```
+[`src/RTL/rtl.f`](src/RTL/rtl.f) lists all RTL source files using paths relative to the repository root. Run the commands below from the repository root so the file paths and the instruction memory image (`Output/rv32i_test.hex`) resolve correctly.
 
 ---
 
@@ -67,20 +33,19 @@ Run from the repository root:
 
 ### Compile with Icarus Verilog
 ```bash
-iverilog -Wall -s pl_riscv_cpu -o Output/pl_riscv_cpu.vvp \
-  src/RTL/pl_riscv_cpu.v \
-  src/RTL/riscv_cpu.v \
-  src/RTL/instr_mem.v \
-  src/RTL/data_mem.v \
-  src/RTL/components/*.v
+iverilog -Wall -s pl_riscv_cpu -o Output/pl_riscv_cpu.vvp -f src/RTL/rtl.f
 ```
 
 ### Lint with Verilator
 ```bash
-verilator --lint-only -Wall --top-module pl_riscv_cpu \
-  src/RTL/pl_riscv_cpu.v \
-  src/RTL/riscv_cpu.v \
-  src/RTL/instr_mem.v \
-  src/RTL/data_mem.v \
-  src/RTL/components/*.v
+verilator --lint-only -Wall --top-module pl_riscv_cpu -f src/RTL/rtl.f
 ```
+
+To run a simulation with a testbench, include it alongside the RTL file list. For example, with Icarus Verilog:
+
+```bash
+iverilog -Wall -s tb -o Output/sim.vvp -f src/RTL/rtl.f src/TB/tb.v
+vvp Output/sim.vvp
+```
+
+Replace `tb` and `src/TB/tb.v` with your testbench module and file.
