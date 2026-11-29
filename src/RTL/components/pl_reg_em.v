@@ -1,3 +1,5 @@
+`timescale 1ns/1ns
+
 module pl_reg_em(
 	input 		 RegWriteE,
 	input [ 1:0] ResultSrcE,
@@ -8,7 +10,6 @@ module pl_reg_em(
 	input	[63:0] PCPlus4E, PCE,
 	input [63:0] lAuiPC,
 	input [ 2:0] funct3E,
-	input			 TakeBranch,
 	input			 clk,
 	output reg 		   RegWriteM,
 	output reg [ 1:0] ResultSrcM,
@@ -17,21 +18,19 @@ module pl_reg_em(
 	output reg [63:0] WriteDataM,
 	output reg [ 4:0] RdM,
 	output reg [63:0] PCPlus4M, PCM, lAuiPCM,
-	output reg [ 2:0] funct3M,
-	output reg			TakeBranchM
+	output reg [ 2:0] funct3M
 );
 initial begin
-	RegWriteM  <= 0;
-	ResultSrcM <= 0;
-	MemWriteM  <= 0;
-	ALUResultM <= 0;
-	WriteDataM <= 0;
-	RdM        <= 0;
-	PCPlus4M   <= 0;
-	PCM 		  <= 0;
-	lAuiPCM	  <= 0;
-	funct3M	  <= 0;
-	TakeBranchM<= 0;
+	RegWriteM  = 0;
+	ResultSrcM = 0;
+	MemWriteM  = 0;
+	ALUResultM = 0;
+	WriteDataM = 0;
+	RdM        = 0;
+	PCPlus4M   = 0;
+	PCM 		  = 0;
+	lAuiPCM	  = 0;
+	funct3M	  = 0;
 end
 
 always @(posedge clk) begin
@@ -45,7 +44,6 @@ always @(posedge clk) begin
 	PCM		  <= PCE;
 	lAuiPCM    <= lAuiPC;
 	funct3M	  <= funct3E;
-	TakeBranchM<= TakeBranch;
 end
 
 endmodule

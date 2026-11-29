@@ -1,3 +1,4 @@
+`timescale 1ns/1ns
 
 // mux4.v - logic for 4-to-1 multiplexer
 

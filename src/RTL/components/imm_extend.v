@@ -1,3 +1,4 @@
+`timescale 1ns/1ns
 
 // imm_extend.v - logic for sign extension
 module imm_extend (

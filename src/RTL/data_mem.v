@@ -1,3 +1,5 @@
+`timescale 1ns/1ns
+
 module data_mem #(parameter DATA_WIDTH = 64, ADDR_WIDTH = 64, MEM_SIZE = 64) (
     input clk,
     input wr_en,

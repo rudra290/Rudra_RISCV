@@ -1,3 +1,4 @@
+`timescale 1ns/1ns
 
 // pipeline registers -> fetch | decode stage
 

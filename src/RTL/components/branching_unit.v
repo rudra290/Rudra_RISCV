@@ -1,3 +1,5 @@
+`timescale 1ns/1ns
+
 module branching_unit (
     input [2:0] funct3,
     input       Zero, SignedLess, UnsignedLess,

@@ -1,3 +1,5 @@
+`timescale 1ns/1ns
+
 module hazards_unit(
 	input [ 4:0] Rs1D,Rs2D,
 	input	[ 4:0] Rs1E,Rs2E,RdE,

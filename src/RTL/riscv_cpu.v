@@ -1,3 +1,4 @@
+`timescale 1ns/1ns
 
 // riscv_cpu.v - pipelined RISC-V CPU Processor
 
@@ -18,15 +19,17 @@ module riscv_cpu #(
 wire        ALUSrc, RegWrite, Branch, Jump, Jalr, MemWrite;
 wire [1:0]  ResultSrc, ImmSrc;
 wire [3:0]  ALUControl;
-wire [31:0] InstrD;
+wire [6:0] OpcodeD;
+wire [2:0] Funct3D;
+wire Funct7b5D;
 
-controller  c   (InstrD[6:0], InstrD[14:12], InstrD[30],
+controller  c   (OpcodeD, Funct3D, Funct7b5D,
                 ResultSrc, MemWrite, ALUSrc,
                 RegWrite, Branch, Jump, Jalr, ImmSrc, ALUControl);
 
 datapath #(.RESET_PC(RESET_PC)) dp (clk, reset, ResultSrc,
                 ALUSrc, RegWrite, ImmSrc, ALUControl, Branch, Jump, Jalr, MemWrite, MemWriteM,
-                PC, Instr, InstrD, Mem_WrAddr, Mem_WrData, ReadData, Result, PCW, ALUResultW, WriteDataW,funct3);
+                PC, Instr, OpcodeD, Funct3D, Funct7b5D, Mem_WrAddr, Mem_WrData, ReadData, Result, PCW, ALUResultW, WriteDataW,funct3);
 
 //// Eventually will be removed while adding pipeline registers
 //assign funct3 = InstrD[14:12];

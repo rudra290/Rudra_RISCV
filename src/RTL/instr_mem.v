@@ -1,3 +1,4 @@
+`timescale 1ns/1ns
 
 // instr_mem.v - instruction memory
 

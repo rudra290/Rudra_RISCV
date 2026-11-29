@@ -1,3 +1,4 @@
+`timescale 1ns/1ns
 
 // reg_file.v - register file for pipelined RISC-V CPU
 //              (with 32 registers, each of 64 bits)

@@ -1,3 +1,4 @@
+`timescale 1ns/1ns
 
 // adder.v - logic for adder
 

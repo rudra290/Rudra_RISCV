@@ -1,3 +1,4 @@
+`timescale 1ns/1ns
 
 // reset_ff.v - 64-bit resettable D flip-flop
 

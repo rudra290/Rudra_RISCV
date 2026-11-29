@@ -6,16 +6,27 @@ module tb_rv64m;
     localparam integer HALT_WORD = FIRST_WORD + CASES;
     localparam integer ROM_INDEX_BITS = $clog2(HALT_WORD + 1);
 
-    reg clk = 0;
-    always #5 clk = ~clk;
+    reg clk;
+    initial begin
+        clk = 0;
+        forever #5 clk = ~clk;
+    end
     reg reset = 1;
     wire [63:0] pc, pc_w, result;
     reg [31:0] rom [0:HALT_WORD];
     wire [31:0] instruction = pc <= 64'(4 * HALT_WORD)
                              ? rom[pc[ROM_INDEX_BITS+1:2]] : 32'h00000013;
+    wire unused_MemWriteM;
+    wire [63:0] unused_Mem_WrAddr;
+    wire [63:0] unused_Mem_WrData;
+    wire [2:0] unused_funct3;
+    wire [63:0] unused_ALUResultW;
+    wire [63:0] unused_WriteDataW;
     riscv_cpu dut(.clk(clk), .reset(reset), .PC(pc), .Instr(instruction),
-                  .MemWriteM(), .Mem_WrAddr(), .Mem_WrData(), .ReadData(64'b0),
-                  .Result(result), .funct3(), .PCW(pc_w), .ALUResultW(), .WriteDataW());
+                  .MemWriteM(unused_MemWriteM), .Mem_WrAddr(unused_Mem_WrAddr),
+                  .Mem_WrData(unused_Mem_WrData), .ReadData(64'b0),
+                  .Result(result), .funct3(unused_funct3), .PCW(pc_w), .ALUResultW(unused_ALUResultW),
+                  .WriteDataW(unused_WriteDataW));
 
     bit wrote_x3 [0:CASES-1];
     reg [63:0] writeback [0:CASES-1];
@@ -36,7 +47,9 @@ module tb_rv64m;
     endtask
 
     string waveform_path, report_path, summary;
-    integer cycles, index, report;
+    localparam integer CASE_INDEX_BITS = $clog2(CASES);
+    reg [CASE_INDEX_BITS-1:0] index;
+    integer cycles, report;
     initial begin
         $readmemh("Output/rv64m_test.hex", rom);
         if (rom[HALT_WORD] !== 32'h0000006f)
@@ -56,7 +69,7 @@ module tb_rv64m;
             cycles = cycles + 1;
             if (pc_w >= 64'(4 * FIRST_WORD) && pc_w < 64'(4 * HALT_WORD) &&
                 dut.dp.RegWriteW === 1'b1 && dut.dp.RdW === 5'd3) begin
-                index = int'(pc_w >> 2) - FIRST_WORD;
+                index = CASE_INDEX_BITS'((pc_w >> 2) - 64'(FIRST_WORD));
                 wrote_x3[index] = 1;
                 writeback[index] = result;
             end

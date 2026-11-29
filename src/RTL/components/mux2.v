@@ -1,3 +1,4 @@
+`timescale 1ns/1ns
 
 // mux2.v - logic for 2-to-1 multiplexer
 

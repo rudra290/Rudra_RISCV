@@ -1,3 +1,4 @@
+`timescale 1ns/1ns
 
 // datapath.v
 module datapath #(
@@ -13,7 +14,9 @@ module datapath #(
 	output			MemWriteM,
     output [63:0] PC,
     input  [31:0] Instr,
-	output [31:0] InstrD,
+	output [6:0] OpcodeD,
+    output [2:0] Funct3D,
+    output Funct7b5D,
     output [63:0] Mem_WrAddr, Mem_WrData,
     input  [63:0] ReadData,
     output [63:0] Result,
@@ -22,8 +25,8 @@ module datapath #(
 );
 
 wire [63:0] PCNext, PCJalr, PCPlus4, PCTarget, AuiPC, lAuiPC, lAuiPCM, lAuiPCW;
-wire [63:0] ImmExt, RD1D, RD2D, SrcB, WriteData, ALUResult, ALUResultM;
-wire Zero, SignedLess, UnsignedLess, TakeBranch, TakeBranchM, JumpE, BranchE, JalrE;
+wire [63:0] ImmExt, RD1D, RD2D, SrcB, ALUResult, ALUResultM;
+wire Zero, SignedLess, UnsignedLess, TakeBranch, JumpE, BranchE, JalrE;
 wire PCSrc = ((BranchE & TakeBranch) || JumpE) ? 1'b1 : 1'b0;
 wire [63:0] PCPlus4D, PCPlus4E, PCPlus4M, PCPlus4W;
 wire [63:0] PCD, PCE, PCM;
@@ -33,10 +36,11 @@ wire [1:0] ResultSrcE, ResultSrcM, ResultSrcW;
 wire [3:0] ALUControlE;
 wire[63:0] RD1E, RD2E,SrcA, WriteDataE, WriteDataM;
 wire [1:0] ForwardAE, ForwardBE;
-wire [4:0] Rs1E, Rs2E,RdE, RdM, RdW;
+wire [4:0] Rs1E, Rs2E, RdM, RdW;
 wire[63:0] ImmExtE;
 wire[63:0] ReadDataW;
-wire[31:0] InstrE;
+wire [31:0] InstrE;
+wire [4:0] RdE = InstrE[11:7];
 // next PC logic
 mux2 #(64)     pcmux(PCPlus4, PCTarget, PCSrc, PCNext);
 mux2 #(64)     jalrmux (PCNext, {ALUResult[63:1], 1'b0}, JalrE, PCJalr);
@@ -49,10 +53,13 @@ adder          pcadd4(PC, 64'd4, PCPlus4);
 // Pipeline Register 1 -> Fetch | Decode
 wire FlushD; // remove it after adding hazard unit
 // FlushD - should be wired from hazard unit
+wire [31:0] InstrD;
 pl_reg_fd plfd (clk, StallD, FlushD, Instr, PC, PCPlus4, InstrD, PCD, PCPlus4D);
 
 adder          pcaddbranch(PCE, ImmExtE, PCTarget);
-wire [ 4:0] RdD = InstrD[11:7];
+assign OpcodeD = InstrD[6:0];
+assign Funct3D = InstrD[14:12];
+assign Funct7b5D = InstrD[30];
 wire WordReadD = (InstrD[6:0] == 7'b0111011) || (InstrD[6:0] == 7'b0011011);
 // register file logic
 reg_file rf (
@@ -63,8 +70,8 @@ reg_file rf (
 imm_extend     ext (InstrD[31:7], ImmSrc, ImmExt);
 
 // Pipeline Register 2 -> Decode | Execute
-pl_reg_de prd(clk, RegWrite, ResultSrc, MemWrite, Jump, Branch, ALUControl, ALUSrc, RD1D, RD2D, PCD, InstrD[19:15], InstrD[24:20], RdD, ImmExt,
-	 		PCPlus4D, InstrD, Jalr, FlushE, RegWriteE, ResultSrcE, MemWriteE, JumpE, BranchE, ALUControlE, ALUSrcE, RD1E, RD2E, PCE, Rs1E, Rs2E, RdE, ImmExtE,PCPlus4E, InstrE, JalrE);
+pl_reg_de prd(clk, RegWrite, ResultSrc, MemWrite, Jump, Branch, ALUControl, ALUSrc, RD1D, RD2D, PCD, InstrD[19:15], InstrD[24:20], ImmExt,
+	 		PCPlus4D, InstrD, Jalr, FlushE, RegWriteE, ResultSrcE, MemWriteE, JumpE, BranchE, ALUControlE, ALUSrcE, RD1E, RD2E, PCE, Rs1E, Rs2E, ImmExtE,PCPlus4E, InstrE, JalrE);
 			
 // Loads are forwarded from writeback after the load-use stall.
 wire [63:0] ForwardDataM = ResultSrcM[1] ? (ResultSrcM[0] ? lAuiPCM : PCPlus4M) : ALUResultM;
@@ -94,7 +101,7 @@ pl_reg_em pre( RegWriteE, ResultSrcE,
 					PCE,
 					lAuiPC,
 					InstrE[14:12],
-					TakeBranch,
+
 					clk,
 					RegWriteM,
 					ResultSrcM,
@@ -105,8 +112,7 @@ pl_reg_em pre( RegWriteE, ResultSrcE,
 					PCPlus4M,
 					PCM,
 					lAuiPCM,
-					funct3M,
-					TakeBranchM
+					funct3M
 					);
 
 // Pipeline Register 4 -> Memory | Writeback

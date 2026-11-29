@@ -1,3 +1,4 @@
+`timescale 1ns/1ns
 
 // mux3.v - logic for 3-to-1 multiplexer
 

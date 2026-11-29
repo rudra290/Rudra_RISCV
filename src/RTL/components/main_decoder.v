@@ -1,3 +1,4 @@
+`timescale 1ns/1ns
 
 // main_decoder.v - logic for main decoder
 

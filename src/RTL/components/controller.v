@@ -1,3 +1,4 @@
+`timescale 1ns/1ns
 
 // controller.v - controller for RISC-V CPU
 

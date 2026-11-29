@@ -1,3 +1,5 @@
+`timescale 1ns/1ns
+
 module pl_reg_mw (
 	input			 clk,
 	input 		 RegWriteM,
@@ -15,15 +17,15 @@ module pl_reg_mw (
 );
 
 initial begin
-	RegWriteW  <= 0; 
-	ResultSrcW <= 0;
-	ALUResultW <= 0;
-	ReadDataW  <= 0;
-	RdW        <= 0;
-	PCPlus4W   <= 0;
-	PCW		  <= 0;
-	lAuiPCW    <= 0;
-	WriteDataW <= 0;
+	RegWriteW  = 0;
+	ResultSrcW = 0;
+	ALUResultW = 0;
+	ReadDataW  = 0;
+	RdW        = 0;
+	PCPlus4W   = 0;
+	PCW		  = 0;
+	lAuiPCW    = 0;
+	WriteDataW = 0;
 end
 
 always @(posedge clk) begin

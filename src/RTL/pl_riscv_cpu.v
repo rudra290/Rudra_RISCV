@@ -1,3 +1,4 @@
+`timescale 1ns/1ns
 
 // pl_riscv_cpu.v - Top Module to test riscv_cpu
 

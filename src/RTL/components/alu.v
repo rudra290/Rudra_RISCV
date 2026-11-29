@@ -1,3 +1,5 @@
+`timescale 1ns/1ns
+
 // Integer ALU and branch comparisons.
 module alu #(parameter WIDTH = 64) (
     input [WIDTH-1:0] a, b,

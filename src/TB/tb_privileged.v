@@ -14,10 +14,17 @@ module tb_privileged;
     reg ext_write = 0;
     reg [63:0] ext_address = 0, ext_data = 0;
     wire [63:0] pc_w, result;
+    wire unused_MemWrite;
+    wire [63:0] unused_WriteData;
+    wire [63:0] unused_DataAdr;
+    wire [63:0] unused_ReadData;
+    wire [63:0] unused_ALUResultW;
+    wire [63:0] unused_WriteDataW;
     pl_riscv_cpu dut(.clk(clk), .reset(reset), .Ext_MemWrite(ext_write),
                      .Ext_WriteData(ext_data), .Ext_DataAdr(ext_address),
-                     .PCW(pc_w), .Result(result), .MemWrite(), .WriteData(),
-                     .DataAdr(), .ReadData(), .ALUResultW(), .WriteDataW());
+                     .PCW(pc_w), .Result(result), .MemWrite(unused_MemWrite), .WriteData(unused_WriteData),
+                     .DataAdr(unused_DataAdr), .ReadData(unused_ReadData), .ALUResultW(unused_ALUResultW),
+                  .WriteDataW(unused_WriteDataW));
 
     integer checks = 0, failures = 0;
     wire [63:0] memory_value = {dut.datamem.data_ram[17], dut.datamem.data_ram[16]};
