@@ -37,7 +37,7 @@ always @(*) begin
         7'b0011011: controls = 12'b1_00_1_0_00_10_0_0_0; // I-type ALU (RV64I)
         7'b0100011: begin
             case (funct3)
-                3'b000, 3'b001, 3'b010: // SB, SH, SW
+                3'b000, 3'b001, 3'b010, 3'b011: // SB, SH, SW, SD
                     controls = 12'b0_01_1_1_00_00_0_0_0;
                 default: controls = 12'b0;
             endcase

@@ -18,7 +18,7 @@ pl_riscv_cpu uut (clk, reset, Ext_MemWrite, Ext_WriteData, Ext_DataAdr, MemWrite
 
 localparam [63:0] SIGN_BIT = 64'h8000_0000_0000_0000;
 localparam [63:0] MEM_BASE = 64'hffff_ffff_8000_0000;
-localparam integer EXPECTED_CHECKS = 51;
+localparam integer EXPECTED_CHECKS = 53;
 integer jal_visits = 0;
 integer fault_instrs = 0, i = 0, flag = 0;
 
@@ -514,6 +514,9 @@ always @(negedge clk) if (!done) begin
 
         64'h1e4: check_x5("ld",  64'h0000_0010_ffff_ff81);
         64'h1e8: check_x5("lwu", 64'h0000_0000_ffff_ff81);
+
+        64'h1f0: check_x5("sd low word",  64'h0000_0000_8000_0000);
+        64'h1f4: check_x5("sd high word", 64'h0000_0000_ffff_ffff);
 
         JAL     : begin
             jal_visits = jal_visits + 1;

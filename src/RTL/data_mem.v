@@ -14,6 +14,8 @@ reg [31:0] data_ram [0:MEM_SIZE-1];
 localparam INDEX_WIDTH = (MEM_SIZE > 1) ? $clog2(MEM_SIZE) : 1;
 wire [ADDR_WIDTH-1:0] word_addr = (wr_addr >> 2) % MEM_SIZE;
 wire [INDEX_WIDTH-1:0] index = word_addr[INDEX_WIDTH-1:0];
+localparam [INDEX_WIDTH-1:0] LAST_INDEX = INDEX_WIDTH'(MEM_SIZE - 1);
+wire [INDEX_WIDTH-1:0] next_index = (index == LAST_INDEX) ? 0 : index + 1'b1;
 wire [4:0] byte_bit = {wr_addr[1:0], 3'b000};
 wire [4:0] half_bit = {wr_addr[1], 4'b0000};
 
@@ -23,13 +25,15 @@ always @(posedge clk) begin
             3'b000: data_ram[index][byte_bit +: 8]  <= wr_data[7:0];  // SB
             3'b001: data_ram[index][half_bit +: 16] <= wr_data[15:0]; // SH
             3'b010: data_ram[index] <= wr_data[31:0];                 // SW
+            3'b011: begin // SD
+                data_ram[index]      <= wr_data[31:0];
+                data_ram[next_index] <= 32'(wr_data >> 32);
+            end
             default: ;
         endcase
     end
 end
 
-localparam [INDEX_WIDTH-1:0] LAST_INDEX = INDEX_WIDTH'(MEM_SIZE - 1);
-wire [INDEX_WIDTH-1:0] next_index = (index == LAST_INDEX) ? 0 : index + 1'b1;
 wire [31:0] word_data = data_ram[index];
 wire [7:0] byte_data = word_data[byte_bit +: 8];
 wire [15:0] half_data = word_data[half_bit +: 16];
