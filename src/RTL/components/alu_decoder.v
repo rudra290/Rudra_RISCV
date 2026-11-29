@@ -1,37 +1,5 @@
 `timescale 1ns/1ns
 
-//
-//// alu_decoder.v - logic for ALU decoder
-//
-//module alu_decoder (
-//    input            opb5,
-//    input [2:0]      funct3,
-//    input            funct7b5,
-//    input [1:0]      ALUOp,
-//    output reg [2:0] ALUControl
-//);
-//
-//always @(*) begin
-//    case (ALUOp)
-//        2'b00: ALUControl = 3'b000;             // addition
-//        2'b01: ALUControl = 3'b001;             // subtraction
-//        default:
-//            case (funct3) // R-type or I-type ALU
-//                3'b000: begin
-//                    // True for R-type subtract
-//                    if   (funct7b5 & opb5) ALUControl = 3'b001; //sub
-//                    else ALUControl = 3'b000; // add, addi
-//                end
-//                3'b010:  ALUControl = 3'b101; // slt, slti
-//                3'b110:  ALUControl = 3'b011; // or, ori
-//                3'b111:  ALUControl = 3'b010; // and, andi
-//                default: ALUControl = 3'bxxx; // ???
-//            endcase
-//    endcase
-//end
-//
-//endmodule
-
 // alu_decoder_low_level.v - Low-Level ALU Decoder Module
 
 module alu_decoder (
@@ -67,20 +35,15 @@ always @(*) begin
         default: begin // Other R-type or I-type ALU
             // Determine ALU control based on funct3
             case (funct3)
-                3'b000: begin // ADD or SUBA
-                    ALUControl = (funct7b5 & opb5) ? 4'b0001: 4'b0000;
-//                        ALUControl = 4'b0001; // SUB
-//                    else
-//                        ALUControl = 4'b0000; // ADD
-                end
-                3'b010: ALUControl = 4'b0101; // SLT
-                3'b011: ALUControl = 4'b0110; // SLTU
-                3'b110: ALUControl = 4'b0011; // OR
-                3'b111: ALUControl = 4'b0010; // AND
-                3'b100: ALUControl = 4'b0100; // XOR
-                3'b001: ALUControl = 4'b0111; // SLL
-                3'b101: ALUControl = funct7b5 ? 4'b1001 : 4'b1000; // SRL or SRAi
-                default: ALUControl = 4'bxxxx; // Undefined
+                3'b000:  ALUControl = (funct7b5 & opb5) ? 4'b0001 : 4'b0000; // ADD / SUB
+                3'b001:  ALUControl = 4'b0111; // SLL
+                3'b010:  ALUControl = 4'b0101; // SLT
+                3'b011:  ALUControl = 4'b0110; // SLTU
+                3'b100:  ALUControl = 4'b0100; // XOR
+                3'b101:  ALUControl = funct7b5 ? 4'b1001 : 4'b1000;          // SRL / SRA
+                3'b110:  ALUControl = 4'b0011; // OR
+                3'b111:  ALUControl = 4'b0010; // AND
+                default: ALUControl = 4'bxxxx;
             endcase
         end
     endcase
