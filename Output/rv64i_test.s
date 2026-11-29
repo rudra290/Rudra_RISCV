@@ -147,6 +147,9 @@ word_cases: addw    x5, x24, x24       # Discard the carry out of bit 31.
             slliw   x5, x1, 25
             srliw   x5, x24, 4
             sraiw   x5, x24, 4
+            sw      x2, 44(x24)        # High word for LD, low word at +40 is 0xffffff81.
+            ld      x5, 40(x24)
+            lwu     x5, 40(x24)
             j       target_7           # Second JAL visit ends the integer bench.
 
             # Directed tests use the same image on a second CPU. The bench places

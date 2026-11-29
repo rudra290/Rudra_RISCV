@@ -18,7 +18,7 @@ pl_riscv_cpu uut (clk, reset, Ext_MemWrite, Ext_WriteData, Ext_DataAdr, MemWrite
 
 localparam [63:0] SIGN_BIT = 64'h8000_0000_0000_0000;
 localparam [63:0] MEM_BASE = 64'hffff_ffff_8000_0000;
-localparam integer EXPECTED_CHECKS = 49;
+localparam integer EXPECTED_CHECKS = 51;
 integer jal_visits = 0;
 integer fault_instrs = 0, i = 0, flag = 0;
 
@@ -95,7 +95,7 @@ initial begin
     reset = 0;
 end
 
-task automatic check_word(input string mnemonic, input [63:0] expected);
+task automatic check_x5(input string mnemonic, input [63:0] expected);
     i = i + 1;
     if (uut.rvcpu.dp.RegWriteW !== 1'b1 || uut.rvcpu.dp.RdW !== 5'd5 ||
         Result !== expected) begin
@@ -500,17 +500,20 @@ always @(negedge clk) if (!done) begin
         end
 
         // word_cases in Output/rv64i_test.s
-        64'h1b0: check_word("addw",  64'd0);
-        64'h1b4: check_word("addiw", 64'h0000_0000_7fff_ffff);
-        64'h1b8: check_word("addiw", 64'hffff_ffff_8000_0000);
-        64'h1bc: check_word("addw",  64'hffff_ffff_8000_0010);
-        64'h1c0: check_word("subw",  64'h0000_0000_7fff_fff0);
-        64'h1c8: check_word("sllw",  64'd16);
-        64'h1cc: check_word("srlw",  64'd1);
-        64'h1d0: check_word("sraw",  64'hffff_ffff_ffff_ffff);
-        64'h1d4: check_word("slliw", 64'hffff_ffff_fe00_0000);
-        64'h1d8: check_word("srliw", 64'h0000_0000_0800_0000);
-        64'h1dc: check_word("sraiw", 64'hffff_ffff_f800_0000);
+        64'h1b0: check_x5("addw",  64'd0);
+        64'h1b4: check_x5("addiw", 64'h0000_0000_7fff_ffff);
+        64'h1b8: check_x5("addiw", 64'hffff_ffff_8000_0000);
+        64'h1bc: check_x5("addw",  64'hffff_ffff_8000_0010);
+        64'h1c0: check_x5("subw",  64'h0000_0000_7fff_fff0);
+        64'h1c8: check_x5("sllw",  64'd16);
+        64'h1cc: check_x5("srlw",  64'd1);
+        64'h1d0: check_x5("sraw",  64'hffff_ffff_ffff_ffff);
+        64'h1d4: check_x5("slliw", 64'hffff_ffff_fe00_0000);
+        64'h1d8: check_x5("srliw", 64'h0000_0000_0800_0000);
+        64'h1dc: check_x5("sraiw", 64'hffff_ffff_f800_0000);
+
+        64'h1e4: check_x5("ld",  64'h0000_0010_ffff_ff81);
+        64'h1e8: check_x5("lwu", 64'h0000_0000_ffff_ff81);
 
         JAL     : begin
             jal_visits = jal_visits + 1;

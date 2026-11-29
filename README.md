@@ -64,7 +64,7 @@ Pass an ISA selector to `uv run sim`. Currently I and M have runnable testbenche
 
 | Command | Testbenches |
 | --- | --- |
-| `uv run sim RV64I` | I only (49 integer execution checks) |
+| `uv run sim RV64I` | I only (51 integer execution checks) |
 | `uv run sim RV64M` | M only (34 multiply/divide writeback checks) |
 | `uv run sim RV64IM` | I and M |
 | `uv run sim RV64IMAC` | Runs I and M and reports missing A and C benches |

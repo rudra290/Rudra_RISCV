@@ -330,7 +330,7 @@ Under the LP64D hardware floating-point ABI, a callee restores each callee-saved
 
 ## Checking the ROM image
 
-The image contains examples of all 176 instruction forms (52 RV64I, 13 M, 18 A, 60 F/D, and 33 C) and all 48 pseudoinstruction forms above. Their encoding fields and alias expansions matched GNU binutils output, including the linked PC-relative targets. The RV64I testbench runs its 49 execution checks from the start of the image. The additional encoding samples begin at byte address `0x520`. [Assembly source](../Output/rv64i_test.s) · [ROM hex](../Output/rv64i_test.hex)
+The image contains examples of all 176 instruction forms (52 RV64I, 13 M, 18 A, 60 F/D, and 33 C) and all 48 pseudoinstruction forms above. Their encoding fields and alias expansions matched GNU binutils output, including the linked PC-relative targets. The RV64I testbench runs its 51 execution checks from the start of the image. The additional encoding samples begin at byte address `0x520`. [Assembly source](../Output/rv64i_test.s) · [ROM hex](../Output/rv64i_test.hex)
 
 Each hex line contains one 32-bit ROM word. Its one-based line number is `(byte_address >> 2) + 1`. Two consecutive compressed instructions fit on one line, with the earlier instruction in the low halfword.
 

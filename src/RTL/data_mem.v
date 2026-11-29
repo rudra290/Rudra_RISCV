@@ -28,6 +28,8 @@ always @(posedge clk) begin
     end
 end
 
+localparam [INDEX_WIDTH-1:0] LAST_INDEX = INDEX_WIDTH'(MEM_SIZE - 1);
+wire [INDEX_WIDTH-1:0] next_index = (index == LAST_INDEX) ? 0 : index + 1'b1;
 wire [31:0] word_data = data_ram[index];
 wire [7:0] byte_data = word_data[byte_bit +: 8];
 wire [15:0] half_data = word_data[half_bit +: 16];
@@ -36,8 +38,10 @@ always @(*) begin
         3'b000: rd_data_mem = {{(DATA_WIDTH-8){byte_data[7]}}, byte_data};     // LB
         3'b001: rd_data_mem = {{(DATA_WIDTH-16){half_data[15]}}, half_data};  // LH
         3'b010: rd_data_mem = {{(DATA_WIDTH-32){word_data[31]}}, word_data};  // LW
+        3'b011: rd_data_mem = DATA_WIDTH'({data_ram[next_index], word_data});  // LD
         3'b100: rd_data_mem = {{(DATA_WIDTH-8){1'b0}}, byte_data};           // LBU
         3'b101: rd_data_mem = {{(DATA_WIDTH-16){1'b0}}, half_data};          // LHU
+        3'b110: rd_data_mem = {{(DATA_WIDTH-32){1'b0}}, word_data};          // LWU
         default: rd_data_mem = 0;
     endcase
 end

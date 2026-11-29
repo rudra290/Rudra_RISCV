@@ -20,7 +20,7 @@ always @(*) begin
         // RegWrite_ImmSrc_ALUSrc_MemWrite_ResultSrc_ALUOp_Jump_Jalr_Branch
         7'b0000011: begin
             case (funct3)
-                3'b000, 3'b001, 3'b010, 3'b100, 3'b101: // LB, LH, LW, LBU, LHU
+                3'b000, 3'b001, 3'b010, 3'b011, 3'b100, 3'b101, 3'b110: // LB, LH, LW, LD, LBU, LHU, LWU
                     controls = 12'b1_00_1_0_01_00_0_0_0;
                 default: controls = 12'b0;
             endcase
