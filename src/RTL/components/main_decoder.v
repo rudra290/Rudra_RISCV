@@ -5,6 +5,7 @@
 module main_decoder (
     input  [6:0] op,
     input  [2:0] funct3,
+    input  [5:0] funct6,
     output [1:0] ResultSrc,
     output       MemWrite, Branch, ALUSrc,
     output       RegWrite, Jump, Jalr,
@@ -24,7 +25,15 @@ always @(*) begin
                 default: controls = 12'b0;
             endcase
         end
-        7'b0010011: controls = 12'b1_00_1_0_00_10_0_0_0; // I-type ALU
+        7'b0010011: begin // OP-IMM
+            controls = 12'b1_00_1_0_00_10_0_0_0;
+            case (funct3)
+                3'b001: if (funct6 != 6'b000000) controls = 12'b0; // SLLI
+                3'b101: if (funct6 != 6'b000000 && funct6 != 6'b010000)
+                            controls = 12'b0; // SRLI or SRAI
+                default: ; // Other immediates use all 12 bits as data.
+            endcase
+        end
         7'b0011011: controls = 12'b1_00_1_0_00_10_0_0_0; // I-type ALU (RV64I)
         7'b0100011: begin
             case (funct3)

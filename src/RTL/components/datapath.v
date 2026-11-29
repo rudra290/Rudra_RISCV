@@ -16,7 +16,7 @@ module datapath #(
     input  [31:0] Instr,
 	output [6:0] OpcodeD,
     output [2:0] Funct3D,
-    output Funct7b5D,
+    output [5:0] Funct6D,
     output [63:0] Mem_WrAddr, Mem_WrData,
     input  [63:0] ReadData,
     output [63:0] Result,
@@ -59,7 +59,7 @@ pl_reg_fd plfd (clk, StallD, FlushD, Instr, PC, PCPlus4, InstrD, PCD, PCPlus4D);
 adder          pcaddbranch(PCE, ImmExtE, PCTarget);
 assign OpcodeD = InstrD[6:0];
 assign Funct3D = InstrD[14:12];
-assign Funct7b5D = InstrD[30];
+assign Funct6D = InstrD[31:26];
 wire WordReadD = (InstrD[6:0] == 7'b0111011) || (InstrD[6:0] == 7'b0011011);
 // register file logic
 reg_file rf (

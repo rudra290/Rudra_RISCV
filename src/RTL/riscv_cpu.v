@@ -21,15 +21,15 @@ wire [1:0]  ResultSrc, ImmSrc;
 wire [3:0]  ALUControl;
 wire [6:0] OpcodeD;
 wire [2:0] Funct3D;
-wire Funct7b5D;
+wire [5:0] Funct6D;
 
-controller  c   (OpcodeD, Funct3D, Funct7b5D,
+controller  c   (OpcodeD, Funct3D, Funct6D,
                 ResultSrc, MemWrite, ALUSrc,
                 RegWrite, Branch, Jump, Jalr, ImmSrc, ALUControl);
 
 datapath #(.RESET_PC(RESET_PC)) dp (clk, reset, ResultSrc,
                 ALUSrc, RegWrite, ImmSrc, ALUControl, Branch, Jump, Jalr, MemWrite, MemWriteM,
-                PC, Instr, OpcodeD, Funct3D, Funct7b5D, Mem_WrAddr, Mem_WrData, ReadData, Result, PCW, ALUResultW, WriteDataW,funct3);
+                PC, Instr, OpcodeD, Funct3D, Funct6D, Mem_WrAddr, Mem_WrData, ReadData, Result, PCW, ALUResultW, WriteDataW,funct3);
 
 //// Eventually will be removed while adding pipeline registers
 //assign funct3 = InstrD[14:12];
