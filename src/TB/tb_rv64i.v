@@ -18,6 +18,7 @@ pl_riscv_cpu uut (clk, reset, Ext_MemWrite, Ext_WriteData, Ext_DataAdr, MemWrite
 
 localparam [63:0] SIGN_BIT = 64'h8000_0000_0000_0000;
 localparam [63:0] MEM_BASE = 64'hffff_ffff_8000_0000;
+localparam integer EXPECTED_CHECKS = 49;
 integer jal_visits = 0;
 integer fault_instrs = 0, i = 0, flag = 0;
 
@@ -93,6 +94,17 @@ initial begin
     Ext_MemWrite = 0; Ext_DataAdr = 64'b0; Ext_WriteData = 64'b0; #10;
     reset = 0;
 end
+
+task automatic check_word(input string mnemonic, input [63:0] expected);
+    i = i + 1;
+    if (uut.rvcpu.dp.RegWriteW !== 1'b1 || uut.rvcpu.dp.RdW !== 5'd5 ||
+        Result !== expected) begin
+        fault_instrs = fault_instrs + 1;
+        $display("FAIL %s PC=%h RegWrite=%b rd=%d result=%h expected x5=%h",
+                 mnemonic, PCW, uut.rvcpu.dp.RegWriteW, uut.rvcpu.dp.RdW, Result, expected);
+    end else
+        $display("PASS %s PC=%h x5=%h", mnemonic, PCW, Result);
+endtask
 
 always @(negedge clk) if (!done) begin
     case(PCW)
@@ -487,6 +499,19 @@ always @(negedge clk) if (!done) begin
             end
         end
 
+        // word_cases in Output/rv64i_test.s
+        64'h1b0: check_word("addw",  64'd0);
+        64'h1b4: check_word("addiw", 64'h0000_0000_7fff_ffff);
+        64'h1b8: check_word("addiw", 64'hffff_ffff_8000_0000);
+        64'h1bc: check_word("addw",  64'hffff_ffff_8000_0010);
+        64'h1c0: check_word("subw",  64'h0000_0000_7fff_fff0);
+        64'h1c8: check_word("sllw",  64'd16);
+        64'h1cc: check_word("srlw",  64'd1);
+        64'h1d0: check_word("sraw",  64'hffff_ffff_ffff_ffff);
+        64'h1d4: check_word("slliw", 64'hffff_ffff_fe00_0000);
+        64'h1d8: check_word("srliw", 64'h0000_0000_0800_0000);
+        64'h1dc: check_word("sraiw", 64'hffff_ffff_f800_0000);
+
         JAL     : begin
             jal_visits = jal_visits + 1;
             if (jal_visits == 1) i = i + 1;
@@ -499,7 +524,7 @@ always @(negedge clk) if (!done) begin
 
     endcase
     if (jal_visits == 2 || flag == 1) begin
-        passed = (fault_instrs == 0 && flag == 0 && i == 38);
+        passed = (fault_instrs == 0 && flag == 0 && i == EXPECTED_CHECKS);
         done = 1;
     end
 end

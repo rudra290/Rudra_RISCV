@@ -95,7 +95,7 @@ target_6:   addi    x4,  x4, 1                  # x4 = 2                        
             add     x31, x0, x31                # x31 = 130                     134
 
             # J-type direct jump
-target_7:   jal     x4,  target_7               # x4 = 13C                      138
+target_7:   jal     x4,  word_cases               # x4 = 13C                      138
 
             # The privileged bench runs each of these words in an isolated case.
             .option push
@@ -131,6 +131,23 @@ privileged_encodings:
             hsv.h           x12, (x10)
             hsv.w           x12, (x10)
             hsv.d           x12, (x10)  # RV64 only
+
+            # RV64I word operations. x24 holds 0xffffffff80000000,
+            # x2 holds 16, and x1 holds 127 (word shift count 31).
+            .org 0x1b0
+word_cases: addw    x5, x24, x24       # Discard the carry out of bit 31.
+            addiw   x5, x24, -1
+            addiw   x5, x5, 1          # Forward the previous result.
+            addw    x5, x24, x2
+            subw    x5, x24, x2
+            addi    x6, x0, 32
+            sllw    x5, x2, x6         # Word shift count 0.
+            srlw    x5, x24, x1
+            sraw    x5, x24, x1
+            slliw   x5, x1, 25
+            srliw   x5, x24, 4
+            sraiw   x5, x24, 4
+            j       target_7           # Second JAL visit ends the integer bench.
 
             # Directed tests use the same image on a second CPU. The bench places
             # one word from privileged_encodings at this slot before releasing reset.

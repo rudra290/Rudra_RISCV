@@ -23,6 +23,8 @@ always @(*) begin
                 default: controls = 12'b0;
             endcase
         end
+        7'b0010011: controls = 12'b1_00_1_0_00_10_0_0_0; // I-type ALU
+        7'b0011011: controls = 12'b1_00_1_0_00_10_0_0_0; // I-type ALU (RV64I)
         7'b0100011: begin
             case (funct3)
                 3'b000, 3'b001, 3'b010: // SB, SH, SW
@@ -30,14 +32,12 @@ always @(*) begin
                 default: controls = 12'b0;
             endcase
         end
-        7'b0110011: controls = 12'b1_xx_0_0_00_10_0_0_0; // R–type
-        7'b1100011: begin // branch
-            controls = 12'b0_10_0_0_00_01_0_0_1;
-        end
-        7'b0010011: controls = 12'b1_00_1_0_00_10_0_0_0; // I–type ALU
-        7'b1101111: controls = 12'b1_11_0_0_10_00_1_0_0; // jal
-        7'b1100111: controls = 12'b1_00_1_0_10_00_0_1_0; // jalr
+        7'b0110011: controls = 12'b1_xx_0_0_00_10_0_0_0; // R-type
         7'b0?10111: controls = 12'b1_xx_x_0_11_xx_0_0_0; // lui or auipc
+        7'b0111011: controls = 12'b1_xx_0_0_00_10_0_0_0; // Word-Word ALU (RV64I)
+        7'b1100011: controls = 12'b0_10_0_0_00_01_0_0_1; // branch
+        7'b1100111: controls = 12'b1_00_1_0_10_00_0_1_0; // jalr
+        7'b1101111: controls = 12'b1_11_0_0_10_00_1_0_0; // jal
         default:    controls = 12'b0_00_0_0_00_00_0_0_0; // ???
     endcase
 end

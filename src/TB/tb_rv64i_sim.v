@@ -26,7 +26,7 @@ module tb_rv64i_sim;
         $dumpvars(0, tb_rv64i_sim);
         wait (done);
         if (passed)
-            finish_run(1, "38/38 integer execution checks passed");
+            finish_run(1, $sformatf("%0d/%0d integer execution checks passed", suite.i, suite.EXPECTED_CHECKS));
         else
             finish_run(0, $sformatf("%0d checks completed, %0d mismatches, control-flow error=%0d",
                                    suite.i, suite.fault_instrs, suite.flag));
