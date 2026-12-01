@@ -1,6 +1,6 @@
 # Rudra_RISCV
 
-A 5-stage pipelined **64-bit RISC-V** processor implemented in Verilog HDL, featuring full data forwarding, load-use hazard stalling, control-hazard flushing, and a top-level memory-mapped test wrapper.
+A 5-stage pipelined **64-bit RISC-V** processor implemented in SystemVerilog, featuring full data forwarding, load-use hazard stalling, control-hazard flushing, and a top-level memory-mapped test wrapper.
 
 The core implements the existing 37 integer instruction mnemonics with RV64I semantics. The register file has 32 × 64-bit registers. Instructions occupy four bytes, and register and immediate shifts use six-bit shift counts.
 
@@ -14,13 +14,19 @@ The core implements the existing 37 integer instruction mnemonics with RV64I sem
 
 ## Architecture Overview
 
-The processor implements a classic **5-stage pipeline**:
+| RTL directory | Stage | Responsibility |
+| --- | --- | --- |
+| [stage1](src/RTL/stage1/) | Fetch | Hold the PC and read instruction memory. |
+| [stage2](src/RTL/stage2/) | Decode | Decode instructions, read operands, and extend immediates. |
+| [stage3](src/RTL/stage3/) | Execute | Compute ALU results and evaluate branches. |
+| [stage4](src/RTL/stage4/) | Memory | Read and write the local data RAM. |
+| [stage5](src/RTL/stage5/) | Writeback | Select the value returned to the register file. |
 
-1. **Fetch (F)**: `reset_ff` (`pcreg`) holds the Program Counter, `adder` (`pcadd4`) computes `PC + 4`, and `instr_mem` fetches the 32-bit instruction.
-2. **Decode (D)**: `controller` (`main_decoder` + `alu_decoder`) decodes control signals, `reg_file` reads source registers `rs1`/`rs2`, and `imm_extend` generates sign-extended immediates.
-3. **Execute (E)**: `mux3` forwarding muxes (`ForwardAE`, `ForwardBE`) resolve data hazards, `alu` executes arithmetic/logic/comparison operations, `branching_unit` evaluates branch conditions, and `adder`/`mux2` compute branch, `JALR`, and `AUIPC`/`LUI` targets.
-4. **Memory (M)**: `data_mem` handles byte (`SB`/`LB`/`LBU`), halfword (`SH`/`LH`/`LHU`), and word (`SW`/`LW`) memory accesses. `LW` sign-extends its 32-bit word to 64 bits. `SW` writes the low 32 bits. The local data RAM wraps addresses across its 64 words.
-5. **Writeback (W)**: `mux4` (`resultmux`) selects between `ALUResultW`, `ReadDataW`, `PCPlus4W`, and `lAuiPCW` to write back to `reg_file`.
+The [datapath](src/RTL/datapath.sv) connects the stages and handles cross-stage forwarding.
+Each boundary uses the [synchronous FIFO](src/RTL/common/fifo.sv) with a packed payload
+type and depth one to preserve the five-stage timing. Fetch/decode holds its entry during
+a load-use stall. A flush has priority and supplies a zero bubble at the next rising edge.
+The standalone FIFO also supports deeper queues and simultaneous dequeue/enqueue at full occupancy.
 
 ### Hazard Handling (`hazards_unit`)
 - **Data Forwarding**: Forwards results from Memory (ALU, upper-immediate, or link result) and Writeback (`Result`) stages to Execute stage ALU operands (`ForwardAE`, `ForwardBE`).
@@ -60,17 +66,18 @@ uv run sim RV64I
 
 Setup syncs the Python environment from `uv.lock` and uses `apt-get` or `dnf` to install missing simulation tools when available. On other systems, provide Verilator 5 or later, GNU Make, and a C++ compiler with C++20 coroutine support on `PATH` before running setup. Use a distribution package or the [Verilator installation guide](https://verilator.org/guide/latest/install.html) if your package manager provides an older version.
 
-Pass an ISA selector to `uv run sim`. Currently I and M have runnable testbenches.
+Pass an ISA selector to `uv run sim`. RV64I and RV64M are the runnable ISA benches. `FIFO` runs the standalone FIFO checks.
 
 | Command | Testbenches |
 | --- | --- |
 | `uv run sim RV64I` | I only (53 integer execution checks) |
 | `uv run sim RV64M` | M only (34 multiply/divide writeback checks) |
 | `uv run sim RV64IM` | I and M |
+| `uv run sim FIFO` | FIFO depths 1, 2, 3, and 8 |
 | `uv run sim RV64IMAC` | Runs I and M and reports missing A and C benches |
 | `uv run sim RV64IMAC_Zicsr` | Also reports the missing Zicsr bench |
 
-Selectors are case-insensitive. Separate named extensions with an underscore. Repeated extensions run once. Omitting the selector runs all supported benches, currently RV64IM.
+Selectors are case-insensitive. Separate named extensions with an underscore. Repeated extensions run once. Omitting the selector runs all supported benches, currently RV64IM. Run `uv run sim FIFO` separately for the FIFO utility bench.
 
 The runner uses `src/RTL/rtl.f` and [the testbench file list](src/TB/tb.f). It runs every available requested bench and writes the combined summary to `results.txt`. A missing bench or a failed check gives the command a nonzero exit status. A single bench writes `Output/waveform.vcd`. Combined runs write separate waveforms such as `Output/waveform_rv64i.vcd` and `Output/waveform_rv64m.vcd`.
 
@@ -78,7 +85,7 @@ To run the M bench manually:
 
 ```bash
 cd src/RTL
-verilator --binary --timing --trace --trace-structs -Wall -Wno-fatal --top-module tb_rv64m \
+verilator --sv --binary --timing --trace --trace-structs -Wall -Wno-fatal --top-module tb_rv64m \
   --Mdir /tmp/rudra-riscv-verilator -f rtl.f -f ../TB/tb.f
 cd ../..
 /tmp/rudra-riscv-verilator/Vtb_rv64m
@@ -86,10 +93,4 @@ cd ../..
 
 Verilator currently emits RTL/testbench warnings; `-Wno-fatal` keeps those warnings visible without treating them as build errors.
 
-### Compile with Icarus Verilog
-```bash
-cd src/RTL
-iverilog -g2012 -Wall -s tb_rv64m -o /tmp/riscv-sim.vvp -f rtl.f -f ../TB/tb.f
-cd ../..
-vvp /tmp/riscv-sim.vvp
-```
+The source lists contain SystemVerilog packages, packed structs, parameterized types, and classes. Use Verilator 5 or later with `--sv` for these sources.
