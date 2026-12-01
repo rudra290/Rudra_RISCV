@@ -2,7 +2,7 @@
 
 module tb;
     string waveform_path;
-    wire rv64i_done, rv64i_passed;
+    logic rv64i_done, rv64i_passed;
     tb_rv64i rv64i(rv64i_done, rv64i_passed);
 
     tb_machine machine_mode();
@@ -40,7 +40,7 @@ module tb;
 
         wait (rv64i_done);
         if (rv64i_passed && priv.checks == 34 && priv.failures == 0)
-            finish_suite(1, $sformatf("PASS: %0d RV64I checks and 34 privileged execution cases", rv64i.i));
+            finish_suite(1, $sformatf("PASS: %0d RV64I checks and 34 privileged execution cases", rv64i.score.checked));
         else
             finish_suite(0, $sformatf("FAIL: RV64I passed=%b, privileged execution cases=%0d, failed=%0d",
                                      rv64i_passed, priv.checks, priv.failures));

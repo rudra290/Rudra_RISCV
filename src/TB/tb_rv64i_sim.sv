@@ -2,8 +2,8 @@
 
 // Standalone entry point for the integer checks also used by the combined bench.
 module tb_rv64i_sim;
-    wire done, passed;
-    tb_rv64i suite(.done(done), .passed(passed));
+    logic done, passed;
+    tb_rv64i suite(.done, .passed);
     string waveform_path, report_path;
 
     task automatic finish_run(input bit success, input string message);
@@ -26,10 +26,10 @@ module tb_rv64i_sim;
         $dumpvars(0, tb_rv64i_sim);
         wait (done);
         if (passed)
-            finish_run(1, $sformatf("%0d/%0d integer execution checks passed", suite.i, suite.EXPECTED_CHECKS));
+            finish_run(1, $sformatf("%0d/%0d integer execution checks passed", suite.score.checked, suite.EXPECTED_CHECKS));
         else
             finish_run(0, $sformatf("%0d checks completed, %0d mismatches, control-flow error=%0d",
-                                   suite.i, suite.fault_instrs, suite.flag));
+                                   suite.score.checked, suite.score.errors, suite.flag));
     end
 
     initial begin

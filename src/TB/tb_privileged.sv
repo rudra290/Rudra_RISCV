@@ -8,40 +8,36 @@ module tb_privileged;
     localparam [63:0] INITIAL_MEMORY = 64'h12345678_89ab80fe;
     localparam [63:0] STORE_DATA = -64'd86;
 
-    reg clk = 0;
+    logic clk = 0;
     always #5 clk = ~clk;
-    reg reset = 1;
-    reg ext_write = 0;
-    reg [63:0] ext_address = 0, ext_data = 0;
-    wire [63:0] pc_w, result;
-    wire unused_MemWrite;
-    wire [63:0] unused_WriteData;
-    wire [63:0] unused_DataAdr;
-    wire [63:0] unused_ReadData;
-    wire [63:0] unused_ALUResultW;
-    wire [63:0] unused_WriteDataW;
-    pl_riscv_cpu dut(.clk(clk), .reset(reset), .Ext_MemWrite(ext_write),
+    logic reset = 1;
+    logic ext_write = 0;
+    logic [63:0] ext_address = 0, ext_data = 0;
+    logic [63:0] pc_w, result;
+    pl_riscv_cpu dut(.clk, .reset, .Ext_MemWrite(ext_write),
                      .Ext_WriteData(ext_data), .Ext_DataAdr(ext_address),
-                     .PCW(pc_w), .Result(result), .MemWrite(unused_MemWrite), .WriteData(unused_WriteData),
-                     .DataAdr(unused_DataAdr), .ReadData(unused_ReadData), .ALUResultW(unused_ALUResultW),
-                  .WriteDataW(unused_WriteDataW));
+                     .PCW(pc_w), .Result(result), .MemWrite(), .WriteData(),
+                     .DataAdr(), .ReadData(), .ALUResultW(),
+                  .WriteDataW());
 
     integer checks = 0, failures = 0;
-    wire [63:0] memory_value = {dut.datamem.data_ram[17], dut.datamem.data_ram[16]};
+    logic [63:0] memory_value;
+    assign memory_value = {dut.datamem.data_ram[17], dut.datamem.data_ram[16]};
 
-    task automatic seed_word(input [63:0] address, input [31:0] data);
-        ext_address = address;
-        ext_data = {32'b0, data};
+    task automatic seed_word(input logic [63:0] address, input logic [31:0] data);
+        tb_pkg::seed_write txn = new(address, data);
+        ext_address = txn.address;
+        ext_data = 64'(txn.data);
         ext_write = 1;
         @(negedge clk);
     endtask
 
     task automatic run_case(input integer source_pc, input string mnemonic,
-                            input [31:0] expected_word, input [11:0] setup_pc,
-                            input [63:0] expected_result, input [63:0] expected_memory);
-        reg fetched, reported;
+                            input logic [31:0] expected_word, input logic [11:0] setup_pc,
+                            input logic [63:0] expected_result, input logic [63:0] expected_memory);
+        logic fetched, reported;
         integer cycles;
-        reg [31:0] word_from_image;
+        logic [31:0] word_from_image;
         @(negedge clk);
         reset = 1;
         // Drain older instructions while the reset vector supplies NOPs.
@@ -64,8 +60,8 @@ module tb_privileged;
             cycles = cycles + 1;
             if (dut.PC === {52'b0, SLOT} && dut.Instr === expected_word)
                 fetched = 1;
-            if (pc_w === {52'b0, REPORT} && dut.rvcpu.dp.RegWriteW === 1'b1 &&
-                dut.rvcpu.dp.RdW === 5'd31)
+            if (pc_w === {52'b0, REPORT} && dut.rvcpu.dp.w.wb.reg_write === 1'b1 &&
+                dut.rvcpu.dp.w.wb.rd === 5'd31)
                 reported = 1;
         end
 
@@ -82,7 +78,7 @@ module tb_privileged;
     endtask
 
     task automatic check_fence(input integer source_pc, input string mnemonic,
-                               input [31:0] expected_word);
+                               input logic [31:0] expected_word);
         run_case(source_pc, {mnemonic, " (M-mode)"}, expected_word, FENCE_M,
                  STORE_DATA, INITIAL_MEMORY);
         run_case(source_pc, {mnemonic, " (U-mode trap)"}, expected_word, FENCE_U,
