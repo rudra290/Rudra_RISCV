@@ -1,0 +1,30 @@
+`timescale 1ns/1ns
+
+module hazards_unit (
+    input logic [4:0] Rs1D, Rs2D, Rs1E, Rs2E, RdE,
+    input logic PCSrc,
+    input logic [1:0] ResultSrcE,
+    input logic [4:0] RdM,
+    input logic RegWriteM,
+    input logic [4:0] RdW,
+    input logic RegWriteW, JalrE,
+    output logic StallF, StallD, FlushD, FlushE,
+    output logic [1:0] ForwardAE, ForwardBE
+);
+    // Prefer the younger writer when both stages target the same register.
+    function automatic logic [1:0] forward_select(input logic [4:0] rs);
+        if (rs != 0 && rs == RdM && RegWriteM) return 2'b10;
+        if (rs != 0 && rs == RdW && RegWriteW) return 2'b01;
+        return 2'b00;
+    endfunction
+
+    assign ForwardAE = forward_select(Rs1E);
+    assign ForwardBE = forward_select(Rs2E);
+    // A load in execute needs one bubble before writeback can forward its data.
+    logic lwStall;
+    assign lwStall = (ResultSrcE == 2'b01) & (RdE != 0) & ((Rs1D == RdE) | (Rs2D == RdE));
+    assign StallF = lwStall;
+    assign StallD = lwStall;
+    assign FlushD = PCSrc | JalrE;
+    assign FlushE = lwStall | PCSrc | JalrE;
+endmodule

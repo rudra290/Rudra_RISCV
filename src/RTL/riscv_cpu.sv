@@ -1,0 +1,24 @@
+`timescale 1ns/1ns
+
+module riscv_cpu import cpu_pkg::*; #(
+    parameter logic [63:0] RESET_PC = 64'h0
+) (
+    input logic clk, reset,
+    output logic [63:0] PC,
+    input logic [31:0] Instr,
+    output logic MemWriteM,
+    output logic [63:0] Mem_WrAddr, Mem_WrData,
+    input logic [63:0] ReadData,
+    output logic [63:0] Result,
+    output logic [ 2:0] funct3,
+    output logic [63:0] PCW, ALUResultW, WriteDataW
+);
+
+    decode_t ctrl;
+    alu_fn_t alu_fn;
+    instr_t decoded;
+
+    controller c (.op(decoded.r.opcode), .funct3(decoded.r.funct3),
+                  .funct6(decoded.raw[31:26]), .ctrl, .alu_fn);
+    datapath #(.RESET_PC(RESET_PC)) dp (.*);
+endmodule
