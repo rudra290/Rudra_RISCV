@@ -7,6 +7,9 @@ from script import sim
 
 
 def parse_isa(value: str) -> list[str]:
+    if value.upper() == "FIFO":
+        return ["FIFO"]
+
     match = re.fullmatch(r"RV64([A-Z0-9]+(?:_[A-Z0-9]+)*)", value.upper(), re.ASCII)
     if match is None:
         raise argparse.ArgumentTypeError("expected an RV64 selector such as RV64M or RV64IMAC_Zicsr")
@@ -31,8 +34,8 @@ def main(argv: list[str] | None = None) -> int:
     simulate = commands.add_parser("sim", help="Run the testbenches selected by an RV64 ISA string.")
     simulate.add_argument(
         "isa", nargs="?", default="RV64" + "".join(sim.TESTBENCHES), type=parse_isa, metavar="ISA",
-        help="for example RV64I, RV64M, RV64IM, or RV64IMAC_Zicsr (default: %(default)s). "
-             f"Available testbenches: {', '.join(sim.TESTBENCHES)}.",
+        help="for example RV64I, RV64M, RV64IM, RV64IMAC_Zicsr, or FIFO (default: %(default)s). "
+             f"Available testbenches: {', '.join(sim.TESTBENCHES | sim.UTILITY_BENCHES)}.",
     )
     simulate.set_defaults(handler=sim.main)
 
