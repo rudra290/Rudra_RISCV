@@ -1,7 +1,11 @@
 `timescale 1ns/1ns
 
 module riscv_cpu import cpu_pkg::*; #(
-    parameter logic [63:0] RESET_PC = 64'h0
+    parameter logic [63:0] RESET_PC = 64'h0,
+    // The hart ID is static instance metadata.
+    /* verilator lint_off UNUSEDPARAM */
+    parameter xword_t HART_ID = '0
+    /* verilator lint_on UNUSEDPARAM */
 ) (
     input logic clk, reset,
     output logic [63:0] PC,

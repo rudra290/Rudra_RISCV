@@ -1,7 +1,8 @@
 `timescale 1ns/1ns
 
 module pl_riscv_cpu import cpu_pkg::*; #(
-    parameter logic [63:0] RESET_PC = 64'h0
+    parameter logic [63:0] RESET_PC = 64'h0,
+    parameter xword_t HART_ID = '0
 ) (
     input logic clk, reset,
     input logic Ext_MemWrite,
@@ -19,8 +20,8 @@ module pl_riscv_cpu import cpu_pkg::*; #(
     logic ext_store;
     assign ext_store = Ext_MemWrite && reset;
 
-    riscv_cpu #(.RESET_PC(RESET_PC)) rvcpu (.MemWriteM(MemWrite_cpu), .Mem_WrAddr(DataAdr_cpu),
-                                             .Mem_WrData(WriteData_cpu), .*);
+    riscv_cpu #(.RESET_PC(RESET_PC), .HART_ID(HART_ID)) rvcpu (
+        .MemWriteM(MemWrite_cpu), .Mem_WrAddr(DataAdr_cpu), .Mem_WrData(WriteData_cpu), .*);
     instr_mem instrmem (.instr_addr(PC), .instr(Instr));
     data_mem datamem (.clk, .wr_en(MemWrite), .funct3(Store), .wr_addr(DataAdr),
                       .wr_data(WriteData), .rd_data_mem(ReadData));
