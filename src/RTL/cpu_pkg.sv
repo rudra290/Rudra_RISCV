@@ -3,6 +3,24 @@ package cpu_pkg;
     parameter int XLEN = 64;
     typedef logic [XLEN-1:0] xword_t;
     typedef logic [4:0] reg_id_t;
+    typedef logic [2:0] funct3_t;
+    typedef logic [5:0] funct6_t;
+
+    typedef enum logic [6:0] {
+        FUNCT7_BASE = 7'h00, FUNCT7_MULDIV = 7'h01
+    } funct7_t;
+    typedef enum logic [1:0] {
+        PRIV_U = 2'b00, PRIV_S = 2'b01, PRIV_M = 2'b11
+    } privilege_mode_t;
+    typedef enum logic [11:0] {
+        CSR_SSTATUS = 12'h100, CSR_SIE = 12'h104, CSR_STVEC = 12'h105,
+        CSR_SEPC = 12'h141, CSR_SCAUSE = 12'h142, CSR_STVAL = 12'h143,
+        CSR_SIP = 12'h144, CSR_SATP = 12'h180,
+        CSR_MSTATUS = 12'h300, CSR_MISA = 12'h301, CSR_MEDELEG = 12'h302,
+        CSR_MIDELEG = 12'h303, CSR_MIE = 12'h304, CSR_MTVEC = 12'h305,
+        CSR_MEPC = 12'h341, CSR_MCAUSE = 12'h342, CSR_MTVAL = 12'h343,
+        CSR_MIP = 12'h344
+    } csr_addr_t;
 
     typedef enum logic [6:0] {
         LOAD = 7'h03, OP_IMM = 7'h13, AUIPC = 7'h17, OP_IMM_W = 7'h1b,
@@ -17,9 +35,9 @@ package cpu_pkg;
     typedef union packed {
         logic [31:0] raw;
         struct packed {
-            logic [6:0] funct7;
+            funct7_t funct7;
             reg_id_t rs2, rs1;
-            logic [2:0] funct3;
+            funct3_t funct3;
             reg_id_t rd;
             opcode_t opcode;
         } r;
@@ -43,7 +61,7 @@ package cpu_pkg;
         logic [1:0] result_src;
         alu_fn_t alu_fn;
         reg_id_t rs1, rs2, rd;
-        logic [2:0] funct3;
+        funct3_t funct3;
         xword_t a, b, imm, upper_imm, pc, pc4;
     } execute_t;
 
@@ -57,7 +75,7 @@ package cpu_pkg;
     typedef struct packed {
         wb_data_t wb;
         logic mem_write;
-        logic [2:0] funct3;
+        funct3_t funct3;
     } memory_t;
 
     typedef struct packed {

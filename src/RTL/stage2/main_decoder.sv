@@ -1,8 +1,8 @@
 `timescale 1ns/1ns
 module main_decoder import cpu_pkg::*; (
     input opcode_t op,
-    input logic [2:0] funct3,
-    input logic [5:0] funct6,
+    input funct3_t funct3,
+    input funct6_t funct6,
     output decode_t ctrl,
     output logic [1:0] ALUOp
 );

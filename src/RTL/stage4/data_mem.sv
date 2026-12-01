@@ -1,9 +1,11 @@
 `timescale 1ns/1ns
 
-module data_mem #(parameter int DATA_WIDTH = 64, ADDR_WIDTH = 64, MEM_SIZE = 64) (
+module data_mem import cpu_pkg::*; #(
+    parameter int DATA_WIDTH = 64, ADDR_WIDTH = 64, MEM_SIZE = 64
+) (
     input logic clk,
     input logic wr_en,
-    input logic [2:0] funct3,
+    input funct3_t funct3,
     input logic [ADDR_WIDTH-1:0] wr_addr,
     input logic [DATA_WIDTH-1:0] wr_data,
     output logic [DATA_WIDTH-1:0] rd_data_mem

@@ -1,6 +1,6 @@
 `timescale 1ns/1ns
 
-module pl_riscv_cpu #(
+module pl_riscv_cpu import cpu_pkg::*; #(
     parameter logic [63:0] RESET_PC = 64'h0
 ) (
     input logic clk, reset,
@@ -13,7 +13,7 @@ module pl_riscv_cpu #(
     logic [31:0] Instr;
     logic [63:0] PC;
     logic [63:0] DataAdr_cpu, WriteData_cpu;
-    logic [ 2:0] Store, funct3;
+    funct3_t Store, funct3;
     logic        MemWrite_cpu;
 
     logic ext_store;

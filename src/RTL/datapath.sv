@@ -12,7 +12,7 @@ module datapath import cpu_pkg::*; #(
     output xword_t Mem_WrAddr, Mem_WrData,
     input xword_t ReadData,
     output xword_t Result, PCW, ALUResultW, WriteDataW,
-    output logic [2:0] funct3
+    output funct3_t funct3
 );
     fetch_t fetch_data, d;
     execute_t execute_data, e;

@@ -1,7 +1,7 @@
 `timescale 1ns/1ns
 
-module branching_unit (
-    input logic [2:0] funct3,
+module branching_unit import cpu_pkg::*; (
+    input funct3_t funct3,
     input logic Zero, SignedLess, UnsignedLess,
     output logic  Branch
 );

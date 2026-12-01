@@ -10,7 +10,7 @@ module riscv_cpu import cpu_pkg::*; #(
     output logic [63:0] Mem_WrAddr, Mem_WrData,
     input logic [63:0] ReadData,
     output logic [63:0] Result,
-    output logic [ 2:0] funct3,
+    output funct3_t funct3,
     output logic [63:0] PCW, ALUResultW, WriteDataW
 );
 
