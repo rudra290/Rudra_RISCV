@@ -40,9 +40,13 @@ Project roadmap and milestone tracker for **Rudra_RISCV** (a 5-stage pipelined 6
 
 - [ ] **Modes [Machine mode, Supervisor mode, User mode]**
   - Implement the RISC-V Privileged Architecture supporting **M-mode**, **S-mode**, and **U-mode** transitions and privilege checks.
-  - Add a **CSR (Control and Status Register) unit** and `Zicsr` instructions (`CSRRW`, `CSRRS`, `CSRRC`, `CSRRWI`, `CSRRSI`, `CSRRCI`), including core CSRs (`mstatus`, `misa`, `medeleg`, `mideleg`, `mie`, `mtvec`, `mepc`, `mcause`, `mtval`, `mip`, and Supervisor equivalents `sstatus`, `sie`, `stvec`, `sepc`, `scause`, `stval`, `sip`, `satp`).
   - Implement trap/exception/interrupt handling, pipeline flush/redirect on traps, and privileged instructions (`ECALL`, `EBREAK`, `MRET`, `SRET`, `WFI`, `SFENCE.VMA`).
   - Wire up and verify against the privileged testbenches in `src/TB/` (`tb_privileged.sv`, `tb_machine.sv`, `tb_supervisor.sv`, etc.).
+
+- [ ] **RISC-V Control and Status Registers (CSR / Zicsr)**
+  - Implement a CSR unit and the `Zicsr` instructions: `CSRRW`, `CSRRS`, `CSRRC`, `CSRRWI`, `CSRRSI`, and `CSRRCI`.
+  - Support machine CSRs (`mstatus`, `misa`, `medeleg`, `mideleg`, `mie`, `mtvec`, `mepc`, `mcause`, `mtval`, `mip`) and supervisor CSRs (`sstatus`, `sie`, `stvec`, `sepc`, `scause`, `stval`, `sip`, `satp`).
+  - Enforce CSR read/write and privilege rules, and verify CSR behavior with dedicated `Zicsr` test cases.
 
 - [ ] **M extension (RV64M)**
   - Implement the 13 integer multiply/divide instructions:
