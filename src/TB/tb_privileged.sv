@@ -14,9 +14,15 @@ module tb_privileged;
     logic ext_write = 0;
     logic [63:0] ext_address = 0, ext_data = 0;
     logic [63:0] pc_w, result;
-    pl_riscv_cpu dut(.clk, .reset, .Ext_MemWrite(ext_write),
+    logic unused_fault_valid;
+    logic [63:0] unused_fault_pc, unused_fault_cause, unused_fault_tval;
+    cpu_pkg::irq_inputs_t irq = '0;
+    pl_riscv_cpu dut(.irq, .clk, .reset, .Ext_MemWrite(ext_write),
                      .Ext_WriteData(ext_data), .Ext_DataAdr(ext_address),
-                     .PCW(pc_w), .Result(result), .MemWrite(), .WriteData(),
+                     .PCW(pc_w), .Result(result),
+        .fault_valid(unused_fault_valid), .fault_pc(unused_fault_pc),
+        .fault_cause(unused_fault_cause), .fault_tval(unused_fault_tval),
+                     .MemWrite(), .WriteData(),
                      .DataAdr(), .ReadData(), .ALUResultW(),
                   .WriteDataW());
 
@@ -55,7 +61,8 @@ module tb_privileged;
         fetched = 0;
         reported = 0;
         cycles = 0;
-        while (!reported && cycles < 100) begin
+        // Optional setup CSR probes now execute real trap handlers and returns.
+        while (!reported && cycles < 200) begin
             @(negedge clk);
             cycles = cycles + 1;
             if (dut.PC === {52'b0, SLOT} && dut.Instr === expected_word)
@@ -75,6 +82,120 @@ module tb_privileged;
             $display("FAIL %s: fetched=%b reported=%b result=%h expected=%h memory[64]=%h expected=%h",
                      mnemonic, fetched, reported, result, expected_result, memory_value, expected_memory);
         end
+    endtask
+
+    // Expected trap sequence for Output/modes_test.s. Verify each destination
+    // and its previous-mode/interrupt-enable stack, including horizontal traps.
+    typedef struct packed {
+        logic [11:0] pc;
+        logic is_irq;
+        logic [3:0] code;
+        cpu_pkg::privilege_mode_t origin, destination;
+        logic previous_ie;
+    } trap_case_t;
+    localparam trap_case_t TRAPS[20] = '{
+        '{'h38,0,11,cpu_pkg::PRIV_M,cpu_pkg::PRIV_M,0},
+        '{'h3c,0, 3,cpu_pkg::PRIV_M,cpu_pkg::PRIV_M,0},
+        '{'h44,1,11,cpu_pkg::PRIV_M,cpu_pkg::PRIV_M,1},
+        '{'h44,1, 3,cpu_pkg::PRIV_M,cpu_pkg::PRIV_M,1},
+        '{'h44,1, 7,cpu_pkg::PRIV_M,cpu_pkg::PRIV_M,1},
+        '{'h8c,1, 9,cpu_pkg::PRIV_S,cpu_pkg::PRIV_S,1},
+        '{'h8c,1, 1,cpu_pkg::PRIV_S,cpu_pkg::PRIV_S,1},
+        '{'h8c,1, 5,cpu_pkg::PRIV_S,cpu_pkg::PRIV_S,1},
+        '{'h8c,0, 9,cpu_pkg::PRIV_S,cpu_pkg::PRIV_M,0},
+        '{'h90,0, 2,cpu_pkg::PRIV_S,cpu_pkg::PRIV_S,1},
+        '{'hc4,1, 7,cpu_pkg::PRIV_U,cpu_pkg::PRIV_M,0},
+        '{'hc4,1, 9,cpu_pkg::PRIV_U,cpu_pkg::PRIV_S,0},
+        '{'hc8,0, 2,cpu_pkg::PRIV_U,cpu_pkg::PRIV_S,0},
+        '{'hcc,0, 2,cpu_pkg::PRIV_U,cpu_pkg::PRIV_S,0},
+        '{'hd0,0, 2,cpu_pkg::PRIV_U,cpu_pkg::PRIV_S,0},
+        '{'hd4,0, 2,cpu_pkg::PRIV_U,cpu_pkg::PRIV_S,0},
+        '{'hd8,0, 2,cpu_pkg::PRIV_U,cpu_pkg::PRIV_S,0},
+        '{'hdc,0, 2,cpu_pkg::PRIV_U,cpu_pkg::PRIV_S,0},
+        '{'he0,0, 8,cpu_pkg::PRIV_U,cpu_pkg::PRIV_S,0},
+        '{'he4,0, 3,cpu_pkg::PRIV_U,cpu_pkg::PRIV_S,0}
+    };
+
+    task automatic verify_trap(input trap_case_t expected);
+        logic to_s;
+        logic [63:0] epc, cause, tval, expected_tval, status;
+        logic [1:0] previous_mode;
+        logic ie, previous_ie;
+        to_s = expected.destination == cpu_pkg::PRIV_S;
+        status = dut.rvcpu.dp.execute.csrs.status;
+        if (to_s) begin
+            epc = dut.rvcpu.dp.execute.csrs.sepc;
+            cause = dut.rvcpu.dp.execute.csrs.scause;
+            tval = dut.rvcpu.dp.execute.csrs.stval;
+            previous_mode = {1'b0,status[8]};
+            {previous_ie, ie} = {status[5],status[1]};
+        end else begin
+            epc = dut.rvcpu.dp.execute.csrs.mepc;
+            cause = dut.rvcpu.dp.execute.csrs.mcause;
+            tval = dut.rvcpu.dp.execute.csrs.mtval;
+            previous_mode = status[12:11];
+            {previous_ie, ie} = {status[7],status[3]};
+        end
+        expected_tval = 0;
+        if (!expected.is_irq && expected.code == 3) expected_tval = 64'(expected.pc);
+        if (!expected.is_irq && expected.code == 2)
+            expected_tval = 64'(dut.instrmem.instr_ram[expected.pc[10:2]]);
+        if (!(epc === 64'(expected.pc) && cause === {expected.is_irq,59'd0,expected.code} &&
+              tval === expected_tval && previous_mode === expected.origin &&
+              ie === 0 && previous_ie === expected.previous_ie &&
+              dut.rvcpu.dp.execute.privilege === expected.destination &&
+              dut.PC === (to_s ? 64'h180 : 64'h140) &&
+              dut.fault_pc === epc && dut.fault_cause === cause && dut.fault_tval === tval))
+            $fatal(1, "Trap expected PC=%h cause=%d interrupt=%b, observed EPC=%h cause=%h status=%h",
+                   expected.pc, expected.code, expected.is_irq, epc, cause, status);
+    endtask
+
+    task automatic run_transitions;
+        int traps, stores;
+        bit injected;
+        @(negedge clk);
+        reset = 1;
+        irq = '1;
+        $readmemh("Output/modes_test.hex", dut.instrmem.instr_ram);
+        repeat (2) @(negedge clk);
+        reset = 0;
+        traps = 0;
+        stores = 0;
+        injected = 0;
+        repeat (800) begin
+            @(negedge clk);
+            // Interrupt a store before its E/M transfer. Both levels stay high
+            // until acknowledged, and M must preempt the delegated S interrupt.
+            if (!injected && dut.rvcpu.dp.execute.validE && dut.rvcpu.dp.execute.e.pc == 'hc4) begin
+                irq.machine_timer = 1;
+                irq.supervisor_external = 1;
+                injected = 1;
+            end
+            if (dut.fault_valid) begin
+                if (traps >= $size(TRAPS)) $fatal(1, "Unexpected extra trap");
+                verify_trap(TRAPS[traps]);
+                if (TRAPS[traps].is_irq) begin
+                    case (TRAPS[traps].code)
+                        11: irq.machine_external = 0;
+                        3: irq.machine_software = 0;
+                        7: irq.machine_timer = 0;
+                        9: irq.supervisor_external = 0;
+                        5: irq.supervisor_timer = 0;
+                        default: ; // The S handler clears SSIP in software.
+                    endcase
+                end
+                traps++;
+            end
+            if (dut.MemWrite) begin
+                if (dut.DataAdr !== 64'(stores * 4) || dut.WriteData !== 7 || stores >= 2)
+                    $fatal(1, "Unexpected store %0d at %h with %h", stores, dut.DataAdr, dut.WriteData);
+                stores++;
+            end
+        end
+        if (traps != $size(TRAPS) || stores != 2 || !injected ||
+            dut.rvcpu.dp.execute.privilege !== cpu_pkg::PRIV_U)
+            $fatal(1, "M/S/U program failed: %0d traps, %0d stores", traps, stores);
+        $display("PASS %0d ordered traps and interrupted store retry", traps);
     endtask
 
     task automatic check_fence(input integer source_pc, input string mnemonic,

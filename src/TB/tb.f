@@ -12,3 +12,6 @@
 ../TB/tb.sv
 ../TB/tb_rv64m.sv
 ../TB/tb_fifo.sv
+../TB/tb_csr_bank.sv
+../TB/tb_zicsr.sv
+../TB/tb_modes.sv

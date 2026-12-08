@@ -1,6 +1,6 @@
 `timescale 1 ns/1 ns
 
-module tb;
+module tb #(parameter bit MODES_ONLY = 0);
     string waveform_path;
     logic rv64i_done, rv64i_passed;
     tb_rv64i rv64i(rv64i_done, rv64i_passed);
@@ -16,7 +16,9 @@ module tb;
 
     task automatic finish_suite(input bit passed, input string message);
         integer file_handle;
-        file_handle = $fopen("results.txt", "w");
+        string path;
+        if (!$value$plusargs("report=%s", path)) path = "results.txt";
+        file_handle = $fopen(path, "w");
         if (file_handle == 0) $fatal(1, "Could not open results.txt");
         $fdisplay(file_handle, "%s", message);
         $fclose(file_handle);
@@ -33,6 +35,12 @@ module tb;
 
         machine_mode.run();
         supervisor_mode.run();
+        if (MODES_ONLY) begin
+            if (priv.checks != 5 || priv.failures != 0)
+                finish_suite(0, $sformatf("%0d of %0d M/S/U privileged cases failed", priv.failures, priv.checks));
+            priv.run_transitions();
+            finish_suite(1, "5 privileged instruction cases and 20 ordered M/S/U traps passed");
+        end
         hypervisor.run();
         svinval.run();
         smrnmi.run();

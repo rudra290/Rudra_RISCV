@@ -8,7 +8,12 @@ module tb_rv64i(output logic done, output logic passed);
 
     logic [63:0] PCW, Result, DataAdrW, WriteDataW;
 
-    pl_riscv_cpu uut (.ALUResultW(DataAdrW), .WriteData(), .DataAdr(), .ReadData(), .MemWrite(), .*);
+    logic unused_fault_valid;
+    logic [63:0] unused_fault_pc, unused_fault_cause, unused_fault_tval;
+    pl_riscv_cpu uut (.irq('0), .ALUResultW(DataAdrW), .WriteData(), .DataAdr(), .ReadData(),
+        .fault_valid(unused_fault_valid), .fault_pc(unused_fault_pc),
+        .fault_cause(unused_fault_cause), .fault_tval(unused_fault_tval),
+                     .MemWrite(), .*);
 
     localparam [63:0] SIGN_BIT = 64'h8000_0000_0000_0000;
     localparam [63:0] MEM_BASE = 64'hffff_ffff_8000_0000;

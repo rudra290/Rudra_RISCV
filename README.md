@@ -35,6 +35,12 @@ The standalone FIFO also supports deeper queues and simultaneous dequeue/enqueue
 
 ---
 
+## Control and status registers
+
+The RV64 core resets in M and executes in M, S or U after trap returns. Its 21 machine and supervisor CSR addresses implement Zicsr, delegated status and interrupt views, Bare-only satp and a parameterized mhartid. ECALL, EBREAK and illegal SYSTEM accesses update the destination trap CSRs and redirect to mtvec or stvec. MRET and SRET restore privilege and interrupt enables. WFI resumes immediately in M/S, and SFENCE.VMA completes with Bare addressing. Both trap in U. [Register map and trap behavior](Docs/CSR.md)
+
+Connect the core or wrapper's `irq` port to synchronous machine software/timer/external and supervisor timer/external levels. Tie unused lines low. M-mode software can also set supervisor pending bits in mip. On trap entry, `fault_valid` pulses for one cycle with the saved PC, cause and trap value. This milestone covers privileged/SYSTEM exceptions. Memory uses the existing Bare model.
+
 ## Compilation & Linting
 
 ### Assembly test image
@@ -47,6 +53,8 @@ riscv64-unknown-elf-ld --no-relax -Ttext=0 -e _start -o /tmp/rv64m_test.elf /tmp
 riscv64-unknown-elf-objcopy -O binary -j .text /tmp/rv64m_test.elf /tmp/rv64m_test.bin
 python3 -c 'import struct, sys; print(*(f"{w:08x}" for w, in struct.iter_unpack("<I", sys.stdin.buffer.read())), sep="\n")' < /tmp/rv64m_test.bin > Output/rv64m_test.hex
 ```
+
+Regenerate `Output/zicsr_test.hex` using the same commands with `rv64m_test` replaced by `zicsr_test` and `-march=rv64i_zicsr`.
 
 ### Lint with Verilator
 ```bash
@@ -66,20 +74,22 @@ uv run sim RV64I
 
 Setup syncs the Python environment from `uv.lock` and uses `apt-get` or `dnf` to install missing simulation tools when available. On other systems, provide Verilator 5 or later, GNU Make, and a C++ compiler with C++20 coroutine support on `PATH` before running setup. Use a distribution package or the [Verilator installation guide](https://verilator.org/guide/latest/install.html) if your package manager provides an older version.
 
-Pass an ISA selector to `uv run sim`. RV64I and RV64M are the runnable ISA benches. `FIFO` runs the standalone FIFO checks.
+Pass an ISA selector to `uv run sim`. RV64I, RV64M and Zicsr have runnable ISA benches. `FIFO` runs the standalone FIFO checks.
 
 | Command | Testbenches |
 | --- | --- |
 | `uv run sim RV64I` | I only (53 integer execution checks) |
 | `uv run sim RV64M` | M only (34 multiply/divide writeback checks) |
 | `uv run sim RV64IM` | I and M |
+| `uv run sim RV64Zicsr` | CSR bank permissions, register fields, pipeline ordering and precise fault reporting |
+| `uv run sim MODES` | M/S/U transitions, privilege checks, trap returns, interrupt priority and delegation |
 | `uv run sim FIFO` | FIFO depths 1, 2, 3, and 8 |
 | `uv run sim RV64IMAC` | Runs I and M and reports missing A and C benches |
-| `uv run sim RV64IMAC_Zicsr` | Also reports the missing Zicsr bench |
+| `uv run sim RV64IMAC_Zicsr` | Runs I, M and Zicsr and reports missing A and C benches |
 
-Selectors are case-insensitive. Separate named extensions with an underscore. Repeated extensions run once. Omitting the selector runs all supported benches, currently RV64IM. Run `uv run sim FIFO` separately for the FIFO utility bench.
+Selectors are case-insensitive. Separate named extensions with an underscore. Repeated extensions run once. Omitting the selector runs all supported benches, currently RV64IM_Zicsr. Run `uv run sim FIFO` separately for the FIFO utility bench.
 
-The runner uses `src/RTL/rtl.f` and [the testbench file list](src/TB/tb.f). It runs every available requested bench and writes the combined summary to `results.txt`. A missing bench or a failed check gives the command a nonzero exit status. A single bench writes `Output/waveform.vcd`. Combined runs write separate waveforms such as `Output/waveform_rv64i.vcd` and `Output/waveform_rv64m.vcd`.
+The runner uses `src/RTL/rtl.f` and [the testbench file list](src/TB/tb.f). It runs every available requested bench and writes the combined summary to `results.txt`. A missing bench or a failed check gives the command a nonzero exit status. A single bench writes `Output/waveform.vcd`. Combined runs write separate waveforms such as `Output/waveform_i.vcd` and `Output/waveform_m.vcd`.
 
 To run the M bench manually:
 

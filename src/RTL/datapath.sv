@@ -1,6 +1,6 @@
 `timescale 1ns/1ns
 module datapath import cpu_pkg::*; #(
-    parameter xword_t RESET_PC = '0
+    parameter xword_t RESET_PC = '0, HART_ID = '0
 ) (
     input logic clk, reset,
     input decode_t ctrl,
@@ -12,7 +12,10 @@ module datapath import cpu_pkg::*; #(
     output xword_t Mem_WrAddr, Mem_WrData,
     input xword_t ReadData,
     output xword_t Result, PCW, ALUResultW, WriteDataW,
-    output funct3_t funct3
+    output funct3_t funct3,
+    output logic fault_valid,
+    output xword_t fault_pc, fault_cause, fault_tval,
+    input irq_inputs_t irq
 );
     fetch_t fetch_data;
     execute_t execute_data;
@@ -23,6 +26,9 @@ module datapath import cpu_pkg::*; #(
     writeback_t w;
     /* verilator lint_on UNUSEDSIGNAL */
 
+    logic validD, validM, validW, issueM, memory_ready, write_gpr;
+    assign write_gpr = validW && w.wb.reg_write && !reset;
+
     logic StallF, StallD, FlushD, FlushE;
     logic redirect, JalrE, RegWriteM;
     logic [1:0] ForwardAE, ForwardBE, ResultSrcE;
@@ -30,27 +36,29 @@ module datapath import cpu_pkg::*; #(
     xword_t branch_target, jalr_target, mem_forward;
 
     fetch_stage #(.RESET_PC(RESET_PC)) fetch (
-        .clk, .reset, .StallF, .redirect, .JalrE, .branch_target, .jalr_target,
+        .clk, .reset, .StallF(StallF && !redirect && !JalrE), .redirect, .JalrE, .branch_target, .jalr_target,
         .Instr, .PC, .fetch_data);
 
     decode_stage decode (
-        .clk, .StallD, .FlushD, .fetch_data, .ctrl, .alu_fn,
-        .RegWriteW(w.wb.reg_write), .RdW(w.wb.rd), .Result, .decoded, .execute_data);
+        .clk, .StallD, .FlushD(FlushD || reset), .validD, .fetch_data, .ctrl, .alu_fn,
+        .RegWriteW(write_gpr), .RdW(w.wb.rd), .Result, .decoded, .execute_data);
 
-    execute_stage execute (
-        .clk, .FlushE, .execute_data, .ForwardAE, .ForwardBE, .Result, .mem_forward,
+    execute_stage #(.HART_ID(HART_ID)) execute (
+        .clk, .reset, .irq, .FlushE(FlushE || reset), .validD, .memory_ready, .issueM,
+        .fault_valid, .fault_pc, .fault_cause, .fault_tval, .execute_data,
+        .ForwardAE, .ForwardBE, .Result, .mem_forward,
         .Rs1E, .Rs2E, .RdE, .ResultSrcE, .redirect, .JalrE, .branch_target, .jalr_target,
         .memory_data);
 
     memory_stage memory (
-        .clk, .memory_data, .ReadData, .MemWriteM, .RegWriteM, .funct3, .RdM,
+        .clk, .reset, .issueM, .memory_ready, .validM, .memory_data, .ReadData, .MemWriteM, .RegWriteM, .funct3, .RdM,
         .Mem_WrAddr, .Mem_WrData, .mem_forward, .writeback_data);
 
-    writeback wb (.clk, .writeback_data, .w, .PCW, .ALUResultW, .WriteDataW, .Result);
+    writeback wb (.clk, .reset, .validM, .validW, .writeback_data, .w, .PCW, .ALUResultW, .WriteDataW, .Result);
 
     hazards_unit hu (
-        .Rs1D(decoded.r.rs1), .Rs2D(decoded.r.rs2), .Rs1E, .Rs2E, .RdE,
+        .Rs1D(execute_data.rs1), .Rs2D(execute_data.rs2), .Rs1E, .Rs2E, .RdE,
         .PCSrc(redirect), .ResultSrcE, .RdM, .RegWriteM, .RdW(w.wb.rd),
-        .RegWriteW(w.wb.reg_write), .JalrE, .StallF, .StallD, .FlushD, .FlushE,
+        .RegWriteW(write_gpr), .JalrE, .StallF, .StallD, .FlushD, .FlushE,
         .ForwardAE, .ForwardBE);
 endmodule

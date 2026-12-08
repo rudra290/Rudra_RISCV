@@ -2,10 +2,7 @@
 
 module riscv_cpu import cpu_pkg::*; #(
     parameter logic [63:0] RESET_PC = 64'h0,
-    // The hart ID is static instance metadata.
-    /* verilator lint_off UNUSEDPARAM */
     parameter xword_t HART_ID = '0
-    /* verilator lint_on UNUSEDPARAM */
 ) (
     input logic clk, reset,
     output logic [63:0] PC,
@@ -15,7 +12,10 @@ module riscv_cpu import cpu_pkg::*; #(
     input logic [63:0] ReadData,
     output logic [63:0] Result,
     output funct3_t funct3,
-    output logic [63:0] PCW, ALUResultW, WriteDataW
+    output logic [63:0] PCW, ALUResultW, WriteDataW,
+    output logic fault_valid,
+    output xword_t fault_pc, fault_cause, fault_tval,
+    input irq_inputs_t irq
 );
 
     decode_t ctrl;
@@ -24,5 +24,5 @@ module riscv_cpu import cpu_pkg::*; #(
 
     controller c (.op(decoded.r.opcode), .funct3(decoded.r.funct3),
                   .funct6(decoded.raw[31:26]), .ctrl, .alu_fn);
-    datapath #(.RESET_PC(RESET_PC)) dp (.*);
+    datapath #(.RESET_PC(RESET_PC), .HART_ID(HART_ID)) dp (.*);
 endmodule

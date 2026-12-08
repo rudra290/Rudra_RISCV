@@ -7,8 +7,8 @@ from script import sim
 
 
 def parse_isa(value: str) -> list[str]:
-    if value.upper() == "FIFO":
-        return ["FIFO"]
+    if value.upper() in sim.UTILITY_BENCHES:
+        return [value.upper()]
 
     match = re.fullmatch(r"RV64([A-Z0-9]+(?:_[A-Z0-9]+)*)", value.upper(), re.ASCII)
     if match is None:
@@ -33,8 +33,8 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("help", help="List available project commands.")
     simulate = commands.add_parser("sim", help="Run the testbenches selected by an RV64 ISA string.")
     simulate.add_argument(
-        "isa", nargs="?", default="RV64" + "".join(sim.TESTBENCHES), type=parse_isa, metavar="ISA",
-        help="for example RV64I, RV64M, RV64IM, RV64IMAC_Zicsr, or FIFO (default: %(default)s). "
+        "isa", nargs="?", default="RV64IM_Zicsr", type=parse_isa, metavar="ISA",
+        help="for example RV64I, RV64M, RV64IM, RV64IMAC_Zicsr, FIFO, or MODES (default: %(default)s). "
              f"Available testbenches: {', '.join(sim.TESTBENCHES | sim.UTILITY_BENCHES)}.",
     )
     simulate.set_defaults(handler=sim.main)

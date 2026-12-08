@@ -12,25 +12,37 @@ package cpu_pkg;
     typedef enum logic [1:0] {
         PRIV_U = 2'b00, PRIV_S = 2'b01, PRIV_M = 2'b11
     } privilege_mode_t;
+    // Synchronous, level-sensitive platform interrupt lines.
+    typedef struct packed {
+        logic machine_external, machine_software, machine_timer;
+        logic supervisor_external, supervisor_timer;
+    } irq_inputs_t;
+
+    typedef enum logic [1:0] {MODE_KEEP, MODE_TRAP, MODE_MRET, MODE_SRET} mode_action_t;
+
     typedef enum logic [11:0] {
         CSR_SSTATUS = 12'h100, CSR_SIE = 12'h104, CSR_STVEC = 12'h105,
-        CSR_SEPC = 12'h141, CSR_SCAUSE = 12'h142, CSR_STVAL = 12'h143,
+        CSR_SSCRATCH = 12'h140, CSR_SEPC = 12'h141, CSR_SCAUSE = 12'h142, CSR_STVAL = 12'h143,
         CSR_SIP = 12'h144, CSR_SATP = 12'h180,
         CSR_MSTATUS = 12'h300, CSR_MISA = 12'h301, CSR_MEDELEG = 12'h302,
         CSR_MIDELEG = 12'h303, CSR_MIE = 12'h304, CSR_MTVEC = 12'h305,
-        CSR_MEPC = 12'h341, CSR_MCAUSE = 12'h342, CSR_MTVAL = 12'h343,
-        CSR_MIP = 12'h344
+        CSR_MSCRATCH = 12'h340, CSR_MEPC = 12'h341, CSR_MCAUSE = 12'h342, CSR_MTVAL = 12'h343,
+        CSR_MIP = 12'h344, CSR_MHARTID = 12'hf14
     } csr_addr_t;
 
     typedef enum logic [6:0] {
         LOAD = 7'h03, OP_IMM = 7'h13, AUIPC = 7'h17, OP_IMM_W = 7'h1b,
         STORE = 7'h23, OP = 7'h33, LUI = 7'h37, OP_W = 7'h3b,
-        BRANCH = 7'h63, JALR = 7'h67, JAL = 7'h6f
+        BRANCH = 7'h63, JALR = 7'h67, JAL = 7'h6f, SYSTEM = 7'h73
     } opcode_t;
     typedef enum logic [3:0] {
         ALU_ADD, ALU_SUB, ALU_AND, ALU_OR, ALU_XOR, ALU_SLT, ALU_SLTU,
         ALU_SLL, ALU_SRL, ALU_SRA
     } alu_fn_t;
+
+    typedef enum logic [2:0] {
+        CSR_NONE, CSR_WRITE, CSR_SET, CSR_CLEAR, CSR_RESERVED
+    } csr_op_t;
 
     typedef union packed {
         logic [31:0] raw;
@@ -44,6 +56,7 @@ package cpu_pkg;
     } instr_t;
 
     typedef struct packed {
+        csr_op_t csr_op;
         logic reg_write;
         logic [1:0] imm_src;
         logic alu_src, mem_write;
@@ -57,6 +70,8 @@ package cpu_pkg;
     } fetch_t;
 
     typedef struct packed {
+        csr_op_t csr_op;
+        logic [31:0] raw_instr;
         logic reg_write, mem_write, jump, jalr, branch_en, alu_src, word_op, upper_imm_only;
         logic [1:0] result_src;
         alu_fn_t alu_fn;

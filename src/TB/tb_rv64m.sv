@@ -17,8 +17,13 @@ module tb_rv64m;
     logic [31:0] instruction;
     assign instruction = pc <= 64'(4 * HALT_WORD)
                              ? rom[pc[ROM_INDEX_BITS+1:2]] : 32'h00000013;
-    riscv_cpu dut(.clk, .reset, .PC(pc), .Instr(instruction),
-                  .MemWriteM(), .Mem_WrAddr(),
+    logic unused_fault_valid;
+    logic [63:0] unused_fault_pc, unused_fault_cause, unused_fault_tval;
+    riscv_cpu dut(.irq('0), .clk, .reset, .PC(pc), .Instr(instruction),
+
+        .fault_valid(unused_fault_valid), .fault_pc(unused_fault_pc),
+        .fault_cause(unused_fault_cause), .fault_tval(unused_fault_tval),
+                     .MemWriteM(), .Mem_WrAddr(),
                   .Mem_WrData(), .ReadData(64'b0),
                   .Result(result), .funct3(), .PCW(pc_w), .ALUResultW(),
                   .WriteDataW());

@@ -9,7 +9,10 @@ module pl_riscv_cpu import cpu_pkg::*; #(
     input logic [63:0] Ext_WriteData, Ext_DataAdr,
     output logic MemWrite,
     output logic [63:0] WriteData, DataAdr, ReadData,
-    output logic [63:0] PCW, Result, ALUResultW, WriteDataW
+    output logic [63:0] PCW, Result, ALUResultW, WriteDataW,
+    output logic fault_valid,
+    output xword_t fault_pc, fault_cause, fault_tval,
+    input irq_inputs_t irq
 );
     logic [31:0] Instr;
     logic [63:0] PC;

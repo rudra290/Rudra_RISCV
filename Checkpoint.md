@@ -34,19 +34,18 @@ Project roadmap and milestone tracker for **Rudra_RISCV** (a 5-stage pipelined 6
   - Added opcode decode for `OP-IMM-32` (`7'b0011011`) and `OP-32` (`7'b0111011`) in `src/RTL/stage2/main_decoder.sv` and `word_op` 32-bit execution with sign-extension to 64 bits in `src/RTL/stage3/alu.sv`.
   - Added RV64I memory instructions (`LD`, `SD`, `LWU`).
 
+- [x] **Control and status registers (Zicsr)**
+  - Implemented all six instructions, 21 CSR addresses and M/S/U access checks. Access checks use the current hardware privilege mode.
+  - Run `uv run sim RV64Zicsr` for the bank and pipeline checks. See [the CSR implementation contract](Docs/CSR.md) for the register map and privilege boundary.
+
+- [x] **Machine, supervisor and user modes with Bare addressing**
+  - Reset in M, enter traps in M/S, return to M/S/U, and enforce SYSTEM and CSR privilege checks in execute.
+  - Implement ECALL, EBREAK, MRET, SRET, immediate-resume WFI, Bare SFENCE.VMA and software/timer/external interrupt delivery with delegation.
+  - Run `uv run sim MODES` for the existing machine/supervisor cases and a directed three-mode program with 20 verified trap entries. Integer illegal-encoding and misaligned-address exceptions are outside this milestone.
+
 ---
 
 ## Upcoming
-
-- [ ] **Modes [Machine mode, Supervisor mode, User mode]**
-  - Implement the RISC-V Privileged Architecture supporting **M-mode**, **S-mode**, and **U-mode** transitions and privilege checks.
-  - Implement trap/exception/interrupt handling, pipeline flush/redirect on traps, and privileged instructions (`ECALL`, `EBREAK`, `MRET`, `SRET`, `WFI`, `SFENCE.VMA`).
-  - Wire up and verify against the privileged testbenches in `src/TB/` (`tb_privileged.sv`, `tb_machine.sv`, `tb_supervisor.sv`, etc.).
-
-- [ ] **RISC-V Control and Status Registers (CSR / Zicsr)**
-  - Implement a CSR unit and the `Zicsr` instructions: `CSRRW`, `CSRRS`, `CSRRC`, `CSRRWI`, `CSRRSI`, and `CSRRCI`.
-  - Support machine CSRs (`mstatus`, `misa`, `medeleg`, `mideleg`, `mie`, `mtvec`, `mepc`, `mcause`, `mtval`, `mip`) and supervisor CSRs (`sstatus`, `sie`, `stvec`, `sepc`, `scause`, `stval`, `sip`, `satp`).
-  - Enforce CSR read/write and privilege rules, and verify CSR behavior with dedicated `Zicsr` test cases.
 
 - [ ] **M extension (RV64M)**
   - Implement the 13 integer multiply/divide instructions:

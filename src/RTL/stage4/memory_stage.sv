@@ -1,6 +1,7 @@
 `timescale 1ns/1ns
 module memory_stage import cpu_pkg::*; (
-    input logic clk,
+    input logic clk, reset, issueM,
+    output logic memory_ready, validM,
     input memory_t memory_data,
     input xword_t ReadData,
     output logic MemWriteM, RegWriteM,
@@ -10,15 +11,14 @@ module memory_stage import cpu_pkg::*; (
     output writeback_t writeback_data
 );
     memory_t m;
-    logic unused_ready, unused_valid;
 
     fifo #(.T(memory_t), .DEPTH(1)) execute_memory (
-        .clk, .flush(1'b0), .in_valid(1'b1), .in_ready(unused_ready), .in_data(memory_data),
-        .out_ready(1'b1), .out_valid(unused_valid), .out_data(m));
+        .clk, .flush(reset), .in_valid(issueM), .in_ready(memory_ready), .in_data(memory_data),
+        .out_ready(1'b1), .out_valid(validM), .out_data(m));
 
     assign {MemWriteM, funct3, Mem_WrAddr, Mem_WrData} =
-           {m.mem_write, m.funct3, m.wb.alu, m.wb.store_data};
-    assign {RdM, RegWriteM} = {m.wb.rd, m.wb.reg_write};
+           {validM && !reset && m.mem_write, m.funct3, m.wb.alu, m.wb.store_data};
+    assign {RdM, RegWriteM} = {m.wb.rd, validM && m.wb.reg_write};
 
     // Loads become available in writeback. Other results bypass from memory.
     assign mem_forward = m.wb.result_src[1] ?

@@ -11,9 +11,9 @@ module main_decoder import cpu_pkg::*; (
         ALUOp = '0;
         priority casez (op)
             LOAD: if (funct3 inside {[3'd0:3'd6]})
-                ctrl = '{reg_write: 1, alu_src: 1, result_src: 2'd1, default: '0};
+                ctrl = '{reg_write: 1, alu_src: 1, result_src: 2'd1, csr_op: CSR_NONE, default: '0};
             OP_IMM: begin
-                ctrl = '{reg_write: 1, alu_src: 1, default: '0};
+                ctrl = '{reg_write: 1, alu_src: 1, csr_op: CSR_NONE, default: '0};
                 ALUOp = 2'd2;
                 if ((funct3 == 3'b001 && funct6 != 0) ||
                     (funct3 == 3'b101 && !(funct6 inside {6'h00, 6'h10}))) begin
@@ -23,29 +23,39 @@ module main_decoder import cpu_pkg::*; (
                 end
             end
             OP_IMM_W: begin
-                ctrl = '{reg_write: 1, alu_src: 1, default: '0};
+                ctrl = '{reg_write: 1, alu_src: 1, csr_op: CSR_NONE, default: '0};
                 ALUOp = 2'd2;
             end
             STORE: if (funct3 inside {[3'd0:3'd3]})
-                ctrl = '{imm_src: 2'd1, alu_src: 1, mem_write: 1, default: '0};
+                ctrl = '{imm_src: 2'd1, alu_src: 1, mem_write: 1, csr_op: CSR_NONE, default: '0};
             OP: begin
-                ctrl = '{reg_write: 1, imm_src: 'x, default: '0};
+                ctrl = '{reg_write: 1, imm_src: 'x, csr_op: CSR_NONE, default: '0};
                 ALUOp = 2'd2;
             end
             7'b0?10111: begin // LUI or AUIPC, bit 5 selects the upper result.
-                ctrl = '{reg_write: 1, imm_src: 'x, alu_src: 'x, result_src: 2'd3, default: '0};
+                ctrl = '{reg_write: 1, imm_src: 'x, alu_src: 'x, result_src: 2'd3, csr_op: CSR_NONE, default: '0};
                 ALUOp = 'x;
             end
             OP_W: begin
-                ctrl = '{reg_write: 1, imm_src: 'x, default: '0};
+                ctrl = '{reg_write: 1, imm_src: 'x, csr_op: CSR_NONE, default: '0};
                 ALUOp = 2'd2;
             end
             BRANCH: begin
-                ctrl = '{imm_src: 2'd2, branch_en: 1, default: '0};
+                ctrl = '{imm_src: 2'd2, branch_en: 1, csr_op: CSR_NONE, default: '0};
                 ALUOp = 2'd1;
             end
-            JALR: ctrl = '{reg_write: 1, alu_src: 1, result_src: 2'd2, jalr: 1, default: '0};
-            JAL:  ctrl = '{reg_write: 1, imm_src: 2'd3, result_src: 2'd2, jump: 1, default: '0};
+            JALR: ctrl = '{reg_write: 1, alu_src: 1, result_src: 2'd2, jalr: 1, csr_op: CSR_NONE, default: '0};
+            JAL:  ctrl = '{reg_write: 1, imm_src: 2'd3, result_src: 2'd2, jump: 1, csr_op: CSR_NONE, default: '0};
+            SYSTEM: begin
+                case (funct3)
+                    3'b001, 3'b101: ctrl.csr_op = CSR_WRITE;
+                    3'b010, 3'b110: ctrl.csr_op = CSR_SET;
+                    3'b011, 3'b111: ctrl.csr_op = CSR_CLEAR;
+                    3'b100: ctrl.csr_op = CSR_RESERVED;
+                    default: ctrl.csr_op = CSR_NONE;
+                endcase
+                ctrl.reg_write = ctrl.csr_op inside {CSR_WRITE, CSR_SET, CSR_CLEAR};
+            end
             default: ;
         endcase
     end
