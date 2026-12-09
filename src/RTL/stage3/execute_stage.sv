@@ -16,7 +16,7 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     execute_t e;
     logic unused_ready, validE;
     xword_t forwarded_a, forwarded_b, src_a, store_data, alu_result, upper_result;
-    logic taken, zero, signed_less, unsigned_less;
+    logic zero, signed_less, unsigned_less;
 
     fifo #(.T(execute_t), .DEPTH(1)) decode_execute (
         .clk, .flush(FlushE), .in_valid(validD), .in_ready(unused_ready), .in_data(execute_data),
@@ -32,18 +32,6 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     xword_t target_pc, cause, trap_value;
     logic irq_pending;
     logic [3:0] irq_code;
-    logic system_instruction, ecall, ebreak, mret, sret, wfi, sfence, illegal_system;
-    assign system_instruction = e.raw_instr[6:0] == SYSTEM && e.funct3 == 0;
-    assign ecall = e.raw_instr == 32'h00000073;
-    assign ebreak = e.raw_instr == 32'h00100073;
-    assign mret = e.raw_instr == 32'h30200073;
-    assign sret = e.raw_instr == 32'h10200073;
-    assign wfi = e.raw_instr == 32'h10500073;
-    // SFENCE.VMA permits both register operands and requires rd=x0.
-    assign sfence = (e.raw_instr & 32'hfe007fff) == 32'h12000073;
-    assign illegal_system = system_instruction &&
-        !(ecall || ebreak ||
-          (mret && privilege == PRIV_M) || ((sret || wfi || sfence) && privilege != PRIV_U));
     assign acceptE = validE && memory_ready && !reset;
     assign csr_access = e.csr_op != CSR_NONE;
     assign csr_operand = e.funct3[2] ? xword_t'(e.raw_instr[19:15]) : forwarded_a;
@@ -58,30 +46,6 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
         .trap_pc(e.pc), .trap_cause(cause), .trap_value, .target_mode, .target_pc,
         .addr(e.raw_instr[31:20]), .op(e.csr_op), .read_intent, .write_intent,
         .operand(csr_operand), .old_value(csr_result), .illegal);
-
-    always_comb begin
-        mode_action = MODE_KEEP;
-        cause = 64'd2;
-        trap_value = xword_t'(e.raw_instr);
-        if (acceptE) begin
-            // Sample before E executes: xepc identifies the instruction to retry.
-            if (irq_pending) begin
-                mode_action = MODE_TRAP;
-                cause = {1'b1, 59'd0, irq_code};
-                trap_value = '0;
-            end else if ((csr_access && illegal) || illegal_system) mode_action = MODE_TRAP;
-            else if (ecall) begin
-                mode_action = MODE_TRAP;
-                cause = 64'd8 + xword_t'(privilege);
-                trap_value = '0;
-            end else if (ebreak) begin
-                mode_action = MODE_TRAP;
-                cause = 64'd3;
-                trap_value = e.pc;
-            end else if (mret) mode_action = MODE_MRET;
-            else if (sret) mode_action = MODE_SRET;
-        end
-    end
 
     assign fault_now = mode_action == MODE_TRAP;
     assign issueM = acceptE && !fault_now;
@@ -108,12 +72,10 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     assign store_data = e.word_op ? XLEN'(forwarded_b[31:0]) : forwarded_b;
     alu alu (.a(src_a), .b(e.alu_src ? e.imm : store_data), .alu_ctrl(e.alu_fn),
              .word_op(e.word_op), .alu_out(alu_result), .zero, .signed_less, .unsigned_less);
-    branching_unit bu (.funct3(e.funct3), .Zero(zero), .SignedLess(signed_less),
-                       .UnsignedLess(unsigned_less), .Branch(taken));
-    assign JalrE = acceptE && e.jalr && mode_action == MODE_KEEP;
-    assign redirect = mode_action != MODE_KEEP || (acceptE && ((e.branch_en && taken) || e.jump));
-    assign branch_target = mode_action != MODE_KEEP ? target_pc : e.pc + e.imm;
-    assign jalr_target = {alu_result[XLEN-1:1], 1'b0};
+    branching_unit bu (
+        .e, .acceptE, .zero, .signed_less, .unsigned_less, .alu_result,
+        .privilege, .illegal_csr(csr_access && illegal), .irq_pending, .irq_code, .target_pc,
+        .mode_action, .cause, .trap_value, .redirect, .JalrE, .branch_target, .jalr_target);
     assign upper_result = e.upper_imm_only ? e.upper_imm : e.upper_imm + e.pc;
 
     assign memory_data = '{wb: '{reg_write: e.reg_write, result_src: e.result_src, rd: e.rd,
