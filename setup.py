@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import sys
 
-from script.tools import SIMULATION_TOOLS, missing_tools
+from script.tools import SIMULATION_TOOLS, find_yosys, missing_tools
 
 
 ROOT = Path(__file__).resolve().parent
@@ -82,6 +82,9 @@ def main() -> int:
 
     if not check_verilator():
         return 1
+
+    if find_yosys() is None:
+        print("For 'uv run synth', install Yosys with the slang plugin (included in OSS CAD Suite).")
 
     result = subprocess.run([uv, "sync", "--locked"], cwd=ROOT, check=False)
     if result.returncode == 0:

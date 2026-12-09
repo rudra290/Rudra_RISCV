@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 import sys
 
-from script import sim
+from script import sim, synth
 
 
 def parse_isa(value: str) -> list[str]:
@@ -37,7 +37,9 @@ def main(argv: list[str] | None = None) -> int:
         help="for example RV64I, RV64M, RV64IM, RV64IMAC_Zicsr, FIFO, or MODES (default: %(default)s). "
              f"Available testbenches: {', '.join(sim.TESTBENCHES | sim.UTILITY_BENCHES)}.",
     )
-    simulate.set_defaults(handler=sim.main)
+    simulate.set_defaults(handler=lambda args: sim.main(args.isa))
+    synthesis = commands.add_parser("synth", help="Report mapped Sky130A standard-cell counts and area.")
+    synthesis.set_defaults(handler=lambda args: synth.main())
 
     if argv is None:
         argv = sys.argv[1:]
@@ -53,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command in (None, "help"):
         parser.print_help()
         return 0
-    return args.handler(args.isa)
+    return args.handler(args)
 
 
 if __name__ == "__main__":
