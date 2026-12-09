@@ -1,9 +1,11 @@
 `timescale 1ns/1ns
 
 module branching_unit import cpu_pkg::*; (
-    input execute_t e,
+    input logic [31:0] raw_instr,
+    input funct3_t funct3,
+    input xword_t pc, imm,
+    input logic branch_en, jump, jalr,
     input logic acceptE, zero, signed_less, unsigned_less,
-    input xword_t alu_result,
     input privilege_mode_t privilege,
     input logic illegal_csr, irq_pending,
     input logic [3:0] irq_code,
@@ -11,12 +13,12 @@ module branching_unit import cpu_pkg::*; (
     output mode_action_t mode_action,
     output xword_t cause, trap_value,
     output logic redirect, JalrE,
-    output xword_t branch_target, jalr_target
+    output xword_t branch_target
 );
     logic taken;
 
     always_comb begin
-        unique case (e.funct3)
+        unique case (funct3)
             3'b000: taken = zero;           // BEQ
             3'b001: taken = !zero;          // BNE
             3'b100: taken = signed_less;    // BLT
@@ -30,7 +32,7 @@ module branching_unit import cpu_pkg::*; (
     always_comb begin
         mode_action = MODE_KEEP;
         cause = 64'd2;
-        trap_value = xword_t'(e.raw_instr);
+        trap_value = xword_t'(raw_instr);
         if (acceptE) begin
             // An interrupt saves this instruction's PC so it can be retried.
             if (irq_pending) begin
@@ -39,8 +41,8 @@ module branching_unit import cpu_pkg::*; (
                 trap_value = '0;
             end else if (illegal_csr) begin
                 mode_action = MODE_TRAP;
-            end else if (e.raw_instr[6:0] == SYSTEM && e.funct3 == 0) begin
-                case (e.raw_instr)
+            end else if (raw_instr[6:0] == SYSTEM && funct3 == 0) begin
+                case (raw_instr)
                     32'h00000073: begin // ECALL
                         mode_action = MODE_TRAP;
                         cause = 64'd8 + xword_t'(privilege);
@@ -49,14 +51,14 @@ module branching_unit import cpu_pkg::*; (
                     32'h00100073: begin // EBREAK
                         mode_action = MODE_TRAP;
                         cause = 64'd3;
-                        trap_value = e.pc;
+                        trap_value = pc;
                     end
                     32'h30200073: mode_action = privilege == PRIV_M ? MODE_MRET : MODE_TRAP;
                     32'h10200073: mode_action = privilege != PRIV_U ? MODE_SRET : MODE_TRAP;
                     32'h10500073: mode_action = privilege != PRIV_U ? MODE_KEEP : MODE_TRAP; // WFI
                     default: begin
                         // SFENCE.VMA permits both register operands and requires rd=x0.
-                        if ((e.raw_instr & 32'hfe007fff) != 32'h12000073 || privilege == PRIV_U)
+                        if ((raw_instr & 32'hfe007fff) != 32'h12000073 || privilege == PRIV_U)
                             mode_action = MODE_TRAP;
                     end
                 endcase
@@ -64,8 +66,7 @@ module branching_unit import cpu_pkg::*; (
         end
     end
 
-    assign JalrE = acceptE && e.jalr && mode_action == MODE_KEEP;
-    assign redirect = mode_action != MODE_KEEP || (acceptE && ((e.branch_en && taken) || e.jump));
-    assign branch_target = mode_action != MODE_KEEP ? target_pc : e.pc + e.imm;
-    assign jalr_target = {alu_result[XLEN-1:1], 1'b0};
+    assign JalrE = acceptE && jalr && mode_action == MODE_KEEP;
+    assign redirect = mode_action != MODE_KEEP || (acceptE && ((branch_en && taken) || jump));
+    assign branch_target = mode_action != MODE_KEEP ? target_pc : pc + imm;
 endmodule

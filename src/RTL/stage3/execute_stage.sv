@@ -79,10 +79,13 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     assign store_data = e.word_op ? XLEN'(forwarded_b[31:0]) : forwarded_b;
     alu alu (.a(src_a), .b(e.alu_src ? e.imm : store_data), .alu_ctrl(e.alu_fn),
              .word_op(e.word_op), .alu_out(alu_result), .zero, .signed_less, .unsigned_less);
+    assign jalr_target = {alu_result[XLEN-1:1], 1'b0};
     branching_unit bu (
-        .e, .acceptE, .zero, .signed_less, .unsigned_less, .alu_result,
+        .raw_instr(e.raw_instr), .funct3(e.funct3), .pc(e.pc), .imm(e.imm),
+        .branch_en(e.branch_en), .jump(e.jump), .jalr(e.jalr),
+        .acceptE, .zero, .signed_less, .unsigned_less,
         .privilege, .illegal_csr(csr_access && illegal), .irq_pending, .irq_code, .target_pc,
-        .mode_action, .cause, .trap_value, .redirect, .JalrE, .branch_target, .jalr_target);
+        .mode_action, .cause, .trap_value, .redirect, .JalrE, .branch_target);
     assign upper_result = e.upper_imm_only ? e.upper_imm : e.upper_imm + e.pc;
 
     assign memory_data = '{wb: '{reg_write: e.reg_write, result_src: e.result_src, rd: e.rd,
