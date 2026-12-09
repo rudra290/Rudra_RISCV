@@ -107,6 +107,6 @@ The source lists contain SystemVerilog packages, packed structs, parameterized t
 
 ### Standard-cell utilization
 
-Run `uv run synth` to map the full `pl_riscv_cpu` top, including its register file, data memory, and the instruction ROM initialized from `Output/rv64i_test.hex`. The command uses Yosys with the slang plugin and the Sky130A HD typical-corner Liberty file (25 °C, 1.80 V) under `~/.volare/sky130A`. It looks for Yosys on PATH and then in `~/oss-cad-suite/bin`.
+Run `uv run synth` to map the full `pl_riscv_cpu` top, including its register file, data memory, and the instruction ROM initialized from `Output/rv64i_test.hex`. The command uses Yosys with the slang plugin and the Sky130A HD typical-corner Liberty file (25 °C, 1.80 V) under `~/.volare/sky130A`. It searches `PATH`, common OSS CAD Suite locations, and `YOSYS` or `OSS_CAD_SUITE` environment variables.
 
 The terminal and `Output/synth.txt` show the mapped instance count and area by cell type, total standard-cell area in µm², and the sequential share of that area. Physical utilization as a percentage requires a floorplan core area.

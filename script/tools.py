@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 import shutil
 
 
@@ -13,4 +14,18 @@ def find_yosys() -> str | None:
     executable = shutil.which("yosys")
     if executable:
         return executable
-    return shutil.which(str(Path.home() / "oss-cad-suite/bin/yosys"))
+
+    candidates = []
+    for variable in ("YOSYS", "OSS_CAD_SUITE"):
+        value = os.environ.get(variable)
+        if value:
+            path = Path(value).expanduser()
+            candidates.append(path if path.name == "yosys" else path / "bin/yosys")
+
+    candidates.extend((
+        Path.home() / "oss-cad-suite/bin/yosys",
+        Path("/opt/oss-cad-suite/bin/yosys"),
+        Path("/usr/local/bin/yosys"),
+        Path("/usr/bin/yosys"),
+    ))
+    return next((str(path) for path in candidates if path.is_file() and os.access(path, os.X_OK)), None)
