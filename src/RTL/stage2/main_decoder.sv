@@ -2,7 +2,7 @@
 module main_decoder import cpu_pkg::*; (
     input opcode_t op,
     input funct3_t funct3,
-    input funct6_t funct6,
+    input funct7_t funct7,
     output decode_t ctrl,
     output logic [1:0] ALUOp
 );
@@ -15,8 +15,8 @@ module main_decoder import cpu_pkg::*; (
             OP_IMM: begin
                 ctrl = '{reg_write: 1, alu_src: 1, csr_op: CSR_NONE, default: '0};
                 ALUOp = 2'd2;
-                if ((funct3 == 3'b001 && funct6 != 0) ||
-                    (funct3 == 3'b101 && !(funct6 inside {6'h00, 6'h10}))) begin
+                if ((funct3 == 3'b001 && funct7[6:1] != 0) ||
+                    (funct3 == 3'b101 && !(funct7[6:1] inside {6'h00, 6'h10}))) begin
                     // Only shift-immediate instructions constrain the high bits.
                     ctrl = '0;
                     ALUOp = '0;
@@ -28,17 +28,19 @@ module main_decoder import cpu_pkg::*; (
             end
             STORE: if (funct3 inside {[3'd0:3'd3]})
                 ctrl = '{imm_src: 2'd1, alu_src: 1, mem_write: 1, csr_op: CSR_NONE, default: '0};
-            OP: begin
-                ctrl = '{reg_write: 1, imm_src: 'x, csr_op: CSR_NONE, default: '0};
-                ALUOp = 2'd2;
+            OP, OP_W: begin
+                if (funct7 == FUNCT7_MULDIV) begin
+                    // OP-32 defines MULW and the four divide/remainder forms.
+                    ctrl.muldiv = op == OP || funct3 == 3'b000 || funct3[2];
+                    ctrl.reg_write = ctrl.muldiv;
+                end else begin
+                    ctrl = '{reg_write: 1, imm_src: 'x, csr_op: CSR_NONE, default: '0};
+                    ALUOp = 2'd2;
+                end
             end
             7'b0?10111: begin // LUI or AUIPC, bit 5 selects the upper result.
                 ctrl = '{reg_write: 1, imm_src: 'x, alu_src: 'x, result_src: 2'd3, csr_op: CSR_NONE, default: '0};
                 ALUOp = 'x;
-            end
-            OP_W: begin
-                ctrl = '{reg_write: 1, imm_src: 'x, csr_op: CSR_NONE, default: '0};
-                ALUOp = 2'd2;
             end
             BRANCH: begin
                 ctrl = '{imm_src: 2'd2, branch_en: 1, csr_op: CSR_NONE, default: '0};

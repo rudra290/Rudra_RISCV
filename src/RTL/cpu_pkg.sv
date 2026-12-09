@@ -57,6 +57,7 @@ package cpu_pkg;
 
     typedef struct packed {
         csr_op_t csr_op;
+        logic muldiv;
         logic reg_write;
         logic [1:0] imm_src;
         logic alu_src, mem_write;
@@ -71,6 +72,7 @@ package cpu_pkg;
 
     typedef struct packed {
         csr_op_t csr_op;
+        logic muldiv;
         logic [31:0] raw_instr;
         logic reg_write, mem_write, jump, jalr, branch_en, alu_src, word_op, upper_imm_only;
         logic [1:0] result_src;

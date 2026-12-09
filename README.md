@@ -4,6 +4,8 @@ A 5-stage pipelined **64-bit RISC-V** processor implemented in SystemVerilog, fe
 
 The core implements the existing 37 integer instruction mnemonics with RV64I semantics. The register file has 32 × 64-bit registers. Instructions occupy four bytes, and register and immediate shifts use six-bit shift counts.
 
+The RV64M extension adds all 13 multiply, divide and remainder instructions. Its iterative execute unit processes one bit per clock for 64 iterations, including word operations. Division by zero takes a short path. While the unit runs, fetch and decode stall and older instructions drain. An interrupt can preempt the operation and return to its PC for retry.
+
 ---
 
 ## Source file list
@@ -79,7 +81,7 @@ Pass an ISA selector to `uv run sim`. RV64I, RV64M and Zicsr have runnable ISA b
 | Command | Testbenches |
 | --- | --- |
 | `uv run sim RV64I` | I only (53 integer execution checks) |
-| `uv run sim RV64M` | M only (34 multiply/divide writeback checks) |
+| `uv run sim RV64M` | 34 multiply/divide writeback checks, plus reset and interrupt retry during a dependent load/divide/store sequence |
 | `uv run sim RV64IM` | I and M |
 | `uv run sim RV64Zicsr` | CSR bank permissions, register fields, pipeline ordering and precise fault reporting |
 | `uv run sim MODES` | M/S/U transitions, privilege checks, trap returns, interrupt priority and delegation |

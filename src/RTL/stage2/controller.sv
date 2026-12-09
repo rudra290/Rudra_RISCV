@@ -2,12 +2,12 @@
 module controller import cpu_pkg::*; (
     input opcode_t op,
     input funct3_t funct3,
-    input funct6_t funct6,
+    input funct7_t funct7,
     output decode_t ctrl,
     output alu_fn_t alu_fn
 );
     logic [1:0] ALUOp;
     main_decoder md (.*);
-    alu_decoder ad (.opb5(op[5]), .funct7b5(funct6[4]), .ALUOp,
+    alu_decoder ad (.opb5(op[5]), .funct7b5(funct7[5]), .ALUOp,
                     .ALUControl(alu_fn), .funct3);
 endmodule

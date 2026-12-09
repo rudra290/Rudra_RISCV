@@ -43,16 +43,14 @@ Project roadmap and milestone tracker for **Rudra_RISCV** (a 5-stage pipelined 6
   - Implement ECALL, EBREAK, MRET, SRET, immediate-resume WFI, Bare SFENCE.VMA and software/timer/external interrupt delivery with delegation.
   - Run `uv run sim MODES` for the existing machine/supervisor cases and a directed three-mode program with 20 verified trap entries. Integer illegal-encoding and misaligned-address exceptions are outside this milestone.
 
+- [x] **M extension (RV64M)**
+  - Implemented all 13 register-register multiply, divide and remainder instructions, including signed/unsigned high products, division edge cases and sign-extended word results.
+  - Execute holds the instruction during radix-2 iteration and forwards the completed result through the memory stage. An interrupt discards partial work and saves the instruction PC for retry.
+  - Run `uv run sim RV64M` for 34 writeback checks and a load/divide/store sequence interrupted by reset and a machine software interrupt.
+
 ---
 
 ## Upcoming
-
-- [ ] **M extension (RV64M)**
-  - Implement the 13 integer multiply/divide instructions:
-    - 64-bit: `MUL`, `MULH`, `MULHSU`, `MULHU`, `DIV`, `DIVU`, `REM`, `REMU` (`opcode = 7'b0110011`, `funct7 = 7'b0000001`).
-    - 32-bit word (`*W`, sign-extended to 64 bits): `MULW`, `DIVW`, `DIVUW`, `REMW`, `REMUW` (`opcode = 7'b0111011`, `funct7 = 7'b0000001`).
-  - Handle RISC-V division edge cases (divide-by-zero returning `-1` / dividend, signed `INT_MIN / -1` overflow) and integrate stall/ready handshaking with `src/RTL/hazards_unit.sv` if implemented as a multi-cycle unit.
-  - Update `src/RTL/stage2/main_decoder.sv` and `src/RTL/stage2/alu_decoder.sv` to decode `funct7 = 7'b0000001` and pass `uv run sim RV64M` (`src/TB/tb_rv64m.sv`, currently `3/34` checks passing).
 
 - [ ] **Floating-Point Unit for F extension (RV64F)**
   - Add a 32-entry floating-point register file (`f0`–`f31`, NaN-boxed 32-bit values in 64-bit registers when paired with `D` or stored as 32-bit for `F`-only) and `fcsr` (`frm` rounding mode + `fflags` exception flags: `NV`, `DZ`, `OF`, `UF`, `NX`).

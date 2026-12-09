@@ -33,7 +33,7 @@ module decode_stage import cpu_pkg::*; (
                  .wr_addr(RdW), .wr_data(Result), .rd_data1(rd1), .rd_data2(rd2));
     imm_extend ext (.instr(decoded.raw[31:7]), .immsrc(ctrl.imm_src), .immext(imm));
 
-    assign execute_data = '{csr_op: ctrl.csr_op, raw_instr: decoded.raw,
+    assign execute_data = '{csr_op: ctrl.csr_op, muldiv: ctrl.muldiv, raw_instr: decoded.raw,
                             reg_write: ctrl.reg_write && (!csr_access || decoded.r.rd != 0),
                             mem_write: ctrl.mem_write, jump: ctrl.jump,
                             jalr: ctrl.jalr, branch_en: ctrl.branch_en, alu_src: ctrl.alu_src,

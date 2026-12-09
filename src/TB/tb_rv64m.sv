@@ -17,16 +17,14 @@ module tb_rv64m;
     logic [31:0] instruction;
     assign instruction = pc <= 64'(4 * HALT_WORD)
                              ? rom[pc[ROM_INDEX_BITS+1:2]] : 32'h00000013;
-    logic unused_fault_valid;
-    logic [63:0] unused_fault_pc, unused_fault_cause, unused_fault_tval;
-    riscv_cpu dut(.irq('0), .clk, .reset, .PC(pc), .Instr(instruction),
-
-        .fault_valid(unused_fault_valid), .fault_pc(unused_fault_pc),
-        .fault_cause(unused_fault_cause), .fault_tval(unused_fault_tval),
-                     .MemWriteM(), .Mem_WrAddr(),
-                  .Mem_WrData(), .ReadData(64'b0),
-                  .Result(result), .funct3(), .PCW(pc_w), .ALUResultW(),
-                  .WriteDataW());
+    cpu_pkg::irq_inputs_t irq = '0;
+    logic fault_valid, mem_write;
+    logic [63:0] fault_pc, fault_cause, unused_fault_tval, store_address, store_data;
+    riscv_cpu dut(.irq, .clk, .reset, .PC(pc), .Instr(instruction),
+                  .fault_valid, .fault_pc, .fault_cause, .fault_tval(unused_fault_tval),
+                  .MemWriteM(mem_write), .Mem_WrAddr(store_address),
+                  .Mem_WrData(store_data), .ReadData(-64'd23),
+                  .Result(result), .funct3(), .PCW(pc_w), .ALUResultW(), .WriteDataW());
 
     class writeback_scoreboard;
         bit wrote_x3 [0:CASES-1];
@@ -58,7 +56,64 @@ module tb_rv64m;
     endclass
     writeback_scoreboard score = new;
 
+    task automatic check_divide_retry;
+        int resets, traps, writes, stores, busy_cycles;
+        resets = 0;
+        traps = 0;
+        writes = 0;
+        stores = 0;
+        busy_cycles = 0;
+        reset = 1;
+        rom[0]  = 32'h02800113; // addi x2,x0,40
+        rom[1]  = 32'h30511073; // csrw mtvec,x2
+        rom[2]  = 32'h30446073; // csrsi mie,8 (machine software interrupt)
+        rom[3]  = 32'h30046073; // csrsi mstatus,8
+        rom[4]  = 32'h00500113; // addi x2,x0,5
+        rom[5]  = 32'h00003083; // ld x1,0(x0)
+        rom[6]  = 32'h0220c1b3; // div x3,x1,x2
+        rom[7]  = 32'h00303423; // sd x3,8(x0)
+        rom[8]  = 32'h0000006f; // jal x0,0
+        rom[10] = 32'h30200073; // mret
+        @(negedge clk);
+        reset = 0;
+        repeat (250) begin
+            @(negedge clk);
+            if (fault_valid) begin
+                if (!irq.machine_software || fault_pc !== 24 ||
+                    fault_cause !== 64'h8000000000000003)
+                    $fatal(1, "Unexpected trap at PC %h, cause %h", fault_pc, fault_cause);
+                irq.machine_software = 0;
+                traps++;
+            end
+            if (dut.dp.write_gpr && dut.dp.w.wb.rd == 3) begin
+                if (pc_w !== 24 || result !== -64'd4 || traps != 1)
+                    $fatal(1, "Unexpected DIV writeback at PC %h, result %h", pc_w, result);
+                writes++;
+            end
+            if (mem_write) begin
+                if (store_address !== 8 || store_data !== -64'd4 || traps != 1)
+                    $fatal(1, "Unexpected store at %h, data %h", store_address, store_data);
+                stores++;
+            end
+            if (dut.dp.muldiv_wait && traps == 0) busy_cycles++;
+            if (busy_cycles == 5) begin
+                if (resets == 0) begin
+                    reset = 1;
+                    @(negedge clk);
+                    reset = 0;
+                    resets++;
+                end else irq.machine_software = 1;
+                busy_cycles = 0;
+            end
+        end
+        if (resets != 1 || traps != 1 || writes != 1 || stores != 1)
+            $fatal(1, "DIV retry: resets=%0d traps=%0d writes=%0d stores=%0d",
+                   resets, traps, writes, stores);
+        $display("PASS in-flight DIV reset, interrupt retry, and load/DIV/store forwarding");
+    endtask
+
     string waveform_path, report_path, summary;
+    bit arithmetic_passed;
     localparam integer CASE_INDEX_BITS = $clog2(CASES);
     logic [CASE_INDEX_BITS-1:0] index;
     integer cycles, report;
@@ -130,13 +185,18 @@ module tb_rv64m;
         summary = $sformatf("RV64M: %0d/%0d writeback checks passed", score.checked - score.failures, score.checked);
         if (pc_w !== 64'(4 * HALT_WORD))
             summary = {summary, ", timed out before terminal jump"};
+        arithmetic_passed = score.failures == 0 && pc_w === 64'(4 * HALT_WORD);
+        if (arithmetic_passed) begin
+            check_divide_retry();
+            summary = {summary, ", divide retry passed"};
+        end
         if (!$value$plusargs("report=%s", report_path))
             report_path = "results.txt";
         report = $fopen(report_path, "w");
         if (report == 0) $fatal(1, "Could not open %s", report_path);
         $fdisplay(report, "%s", summary);
         $fclose(report);
-        if (score.failures != 0 || pc_w !== 64'(4 * HALT_WORD)) $fatal(1, "%s", summary);
+        if (!arithmetic_passed) $fatal(1, "%s", summary);
         $display("PASS %s", summary);
         $finish;
     end

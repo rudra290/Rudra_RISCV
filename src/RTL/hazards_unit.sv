@@ -2,7 +2,7 @@
 
 module hazards_unit (
     input logic [4:0] Rs1D, Rs2D, Rs1E, Rs2E, RdE,
-    input logic PCSrc,
+    input logic PCSrc, muldiv_wait,
     input logic [1:0] ResultSrcE,
     input logic [4:0] RdM,
     input logic RegWriteM,
@@ -23,8 +23,8 @@ module hazards_unit (
     // A load in execute needs one bubble before writeback can forward its data.
     logic lwStall;
     assign lwStall = (ResultSrcE == 2'b01) & (RdE != 0) & ((Rs1D == RdE) | (Rs2D == RdE));
-    assign StallF = lwStall;
-    assign StallD = lwStall;
+    assign StallF = lwStall || muldiv_wait;
+    assign StallD = lwStall || muldiv_wait;
     assign FlushD = PCSrc | JalrE;
     assign FlushE = lwStall | PCSrc | JalrE;
 endmodule

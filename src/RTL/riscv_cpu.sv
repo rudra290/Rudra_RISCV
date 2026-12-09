@@ -23,6 +23,6 @@ module riscv_cpu import cpu_pkg::*; #(
     instr_t decoded;
 
     controller c (.op(decoded.r.opcode), .funct3(decoded.r.funct3),
-                  .funct6(decoded.raw[31:26]), .ctrl, .alu_fn);
+                  .funct7(decoded.r.funct7), .ctrl, .alu_fn);
     datapath #(.RESET_PC(RESET_PC), .HART_ID(HART_ID)) dp (.*);
 endmodule

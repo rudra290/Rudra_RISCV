@@ -29,7 +29,7 @@ module datapath import cpu_pkg::*; #(
     logic validD, validM, validW, issueM, memory_ready, write_gpr;
     assign write_gpr = validW && w.wb.reg_write && !reset;
 
-    logic StallF, StallD, FlushD, FlushE;
+    logic StallF, StallD, FlushD, FlushE, muldiv_wait;
     logic redirect, JalrE, RegWriteM;
     logic [1:0] ForwardAE, ForwardBE, ResultSrcE;
     reg_id_t Rs1E, Rs2E, RdE, RdM;
@@ -44,7 +44,7 @@ module datapath import cpu_pkg::*; #(
         .RegWriteW(write_gpr), .RdW(w.wb.rd), .Result, .decoded, .execute_data);
 
     execute_stage #(.HART_ID(HART_ID)) execute (
-        .clk, .reset, .irq, .FlushE(FlushE || reset), .validD, .memory_ready, .issueM,
+        .clk, .reset, .irq, .FlushE(FlushE || reset), .validD, .memory_ready, .issueM, .muldiv_wait,
         .fault_valid, .fault_pc, .fault_cause, .fault_tval, .execute_data,
         .ForwardAE, .ForwardBE, .Result, .mem_forward,
         .Rs1E, .Rs2E, .RdE, .ResultSrcE, .redirect, .JalrE, .branch_target, .jalr_target,
@@ -58,7 +58,7 @@ module datapath import cpu_pkg::*; #(
 
     hazards_unit hu (
         .Rs1D(execute_data.rs1), .Rs2D(execute_data.rs2), .Rs1E, .Rs2E, .RdE,
-        .PCSrc(redirect), .ResultSrcE, .RdM, .RegWriteM, .RdW(w.wb.rd),
+        .PCSrc(redirect), .muldiv_wait, .ResultSrcE, .RdM, .RegWriteM, .RdW(w.wb.rd),
         .RegWriteW(write_gpr), .JalrE, .StallF, .StallD, .FlushD, .FlushE,
         .ForwardAE, .ForwardBE);
 endmodule

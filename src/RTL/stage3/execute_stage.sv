@@ -1,7 +1,7 @@
 `timescale 1ns/1ns
 module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     input logic clk, reset, FlushE, validD, memory_ready,
-    output logic issueM, fault_valid,
+    output logic issueM, fault_valid, muldiv_wait,
     output xword_t fault_pc, fault_cause, fault_tval,
     input execute_t execute_data,
     input logic [1:0] ForwardAE, ForwardBE,
@@ -20,7 +20,7 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
 
     fifo #(.T(execute_t), .DEPTH(1)) decode_execute (
         .clk, .flush(FlushE), .in_valid(validD), .in_ready(unused_ready), .in_data(execute_data),
-        .out_ready(1'b1), .out_valid(validE), .out_data(e));
+        .out_ready(!muldiv_wait), .out_valid(validE), .out_data(e));
 
     assign {Rs1E, Rs2E, RdE, ResultSrcE} = {e.rs1, e.rs2, e.rd, e.result_src};
     mux3 #(XLEN) bypass_a (.d0(e.a), .d1(Result), .d2(mem_forward), .sel(ForwardAE), .y(forwarded_a));
@@ -32,7 +32,14 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     xword_t target_pc, cause, trap_value;
     logic irq_pending;
     logic [3:0] irq_code;
-    assign acceptE = validE && memory_ready && !reset;
+    logic muldiv_request, muldiv_done;
+    xword_t muldiv_result;
+    assign muldiv_request = validE && e.muldiv && !irq_pending && !reset;
+    assign muldiv_wait = muldiv_request && !muldiv_done;
+    assign acceptE = validE && memory_ready && !reset && !muldiv_wait;
+    muldiv_unit md (.clk, .request(muldiv_request), .accept(acceptE), .done(muldiv_done),
+                    .funct3(e.funct3), .word_op(e.word_op), .a(forwarded_a), .b(forwarded_b),
+                    .result(muldiv_result));
     assign csr_access = e.csr_op != CSR_NONE;
     assign csr_operand = e.funct3[2] ? xword_t'(e.raw_instr[19:15]) : forwarded_a;
     assign read_intent = (e.csr_op inside {CSR_SET, CSR_CLEAR}) ||
@@ -79,6 +86,7 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     assign upper_result = e.upper_imm_only ? e.upper_imm : e.upper_imm + e.pc;
 
     assign memory_data = '{wb: '{reg_write: e.reg_write, result_src: e.result_src, rd: e.rd,
-                                 alu: csr_access ? csr_result : alu_result, store_data: store_data, pc4: e.pc4, pc: e.pc,
+                                 alu: e.muldiv ? muldiv_result : (csr_access ? csr_result : alu_result),
+                                 store_data: store_data, pc4: e.pc4, pc: e.pc,
                                  upper_result: upper_result}, mem_write: e.mem_write, funct3: e.funct3};
 endmodule
