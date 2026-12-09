@@ -7,7 +7,7 @@ from script.tools import SIMULATION_TOOLS, missing_tools
 
 
 ROOT = Path(__file__).resolve().parents[1]
-TESTBENCHES = {"I": "tb_rv64i_sim", "M": "tb_rv64m", "Zicsr": "tb_zicsr"}
+TESTBENCHES = {"I": "tb_rv64i_sim", "M": "tb_rv64m", "C": "tb_rv64c", "Zicsr": "tb_zicsr"}
 UTILITY_BENCHES = {"FIFO": "tb_fifo", "MODES": "tb_modes"}
 
 

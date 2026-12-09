@@ -39,7 +39,7 @@ module branching_unit import cpu_pkg::*; (
                 mode_action = MODE_TRAP;
                 cause = {1'b1, 59'd0, irq_code};
                 trap_value = '0;
-            end else if (illegal_csr) begin
+            end else if (illegal_csr || raw_instr[1:0] != 2'b11) begin
                 mode_action = MODE_TRAP;
             end else if (raw_instr[6:0] == SYSTEM && funct3 == 0) begin
                 case (raw_instr)

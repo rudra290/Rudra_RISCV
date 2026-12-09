@@ -15,3 +15,4 @@
 ../TB/tb_csr_bank.sv
 ../TB/tb_zicsr.sv
 ../TB/tb_modes.sv
+../TB/tb_rv64c.sv

@@ -2,7 +2,9 @@
 
 A 5-stage pipelined **64-bit RISC-V** processor implemented in SystemVerilog, featuring full data forwarding, load-use hazard stalling, control-hazard flushing, and a top-level memory-mapped test wrapper.
 
-The core implements the existing 37 integer instruction mnemonics with RV64I semantics. The register file has 32 × 64-bit registers. Instructions occupy four bytes, and register and immediate shifts use six-bit shift counts.
+The core implements the existing 37 integer instruction mnemonics with RV64I semantics. The register file has 32 × 64-bit registers. Instructions occupy two or four bytes, and register and immediate shifts use six-bit shift counts.
+
+The combinational RV64C decoder expands 16-bit integer instructions into ordinary 32-bit instructions before the existing controller. The instruction ROM packs halfwords low first. At the bare core interface, `Instr[15:0]` holds the halfword at `PC` and `Instr[31:16]` holds the halfword at `PC+2`. Unsupported encodings, including floating-point forms on this integer core, raise an illegal-instruction trap.
 
 The RV64M extension adds all 13 multiply, divide and remainder instructions. Its iterative execute unit processes one bit per clock for 64 iterations, including word operations. Division by zero takes a short path. While the unit runs, fetch and decode stall and older instructions drain. An interrupt can preempt the operation and return to its PC for retry.
 
@@ -76,20 +78,21 @@ uv run sim RV64I
 
 Setup syncs the Python environment from `uv.lock` and uses `apt-get` or `dnf` to install missing simulation tools when available. On other systems, provide Verilator 5 or later, GNU Make, and a C++ compiler with C++20 coroutine support on `PATH` before running setup. Use a distribution package or the [Verilator installation guide](https://verilator.org/guide/latest/install.html) if your package manager provides an older version.
 
-Pass an ISA selector to `uv run sim`. RV64I, RV64M and Zicsr have runnable ISA benches. `FIFO` runs the standalone FIFO checks.
+Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C and Zicsr have runnable ISA benches. `FIFO` runs the standalone FIFO checks.
 
 | Command | Testbenches |
 | --- | --- |
 | `uv run sim RV64I` | I only (53 integer execution checks) |
 | `uv run sim RV64M` | 34 multiply/divide writeback checks, plus reset and interrupt retry during a dependent load/divide/store sequence |
+| `uv run sim RV64C` | Mixed 16/32-bit execution, compressed loads, stores, control flow and trap returns |
 | `uv run sim RV64IM` | I and M |
 | `uv run sim RV64Zicsr` | CSR bank permissions, register fields, pipeline ordering and precise fault reporting |
 | `uv run sim MODES` | M/S/U transitions, privilege checks, trap returns, interrupt priority and delegation |
 | `uv run sim FIFO` | FIFO depths 1, 2, 3, and 8 |
-| `uv run sim RV64IMAC` | Runs I and M and reports missing A and C benches |
-| `uv run sim RV64IMAC_Zicsr` | Runs I, M and Zicsr and reports missing A and C benches |
+| `uv run sim RV64IMAC` | Runs I, M and C and reports the missing A bench |
+| `uv run sim RV64IMAC_Zicsr` | Runs I, M, C and Zicsr and reports the missing A bench |
 
-Selectors are case-insensitive. Separate named extensions with an underscore. Repeated extensions run once. Omitting the selector runs all supported benches, currently RV64IM_Zicsr. Run `uv run sim FIFO` separately for the FIFO utility bench.
+Selectors are case-insensitive. Separate named extensions with an underscore. Repeated extensions run once. Omitting the selector runs all supported benches, currently RV64IMC_Zicsr. Run `uv run sim FIFO` separately for the FIFO utility bench.
 
 The runner uses `src/RTL/rtl.f` and [the testbench file list](src/TB/tb.f). It runs every available requested bench and writes the combined summary to `results.txt`. A missing bench or a failed check gives the command a nonzero exit status. A single bench writes `Output/waveform.vcd`. Combined runs write separate waveforms such as `Output/waveform_i.vcd` and `Output/waveform_m.vcd`.
 

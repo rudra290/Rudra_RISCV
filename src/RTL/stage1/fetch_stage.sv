@@ -11,7 +11,8 @@ module fetch_stage import cpu_pkg::*; #(
 );
     xword_t pc_next, pc4;
 
-    assign pc4 = PC + XLEN'(4);
+    // The pipeline's pc4 field carries the fall-through address and link value.
+    assign pc4 = PC + (Instr[1:0] == 2'b11 ? XLEN'(4) : XLEN'(2));
     assign pc_next = JalrE ? jalr_target : redirect ? branch_target : pc4;
     reset_ff #(.WIDTH(XLEN), .RESET_VALUE(RESET_PC)) pcreg
         (.clk, .rst(reset), .clr(StallF), .d(pc_next), .q(PC));

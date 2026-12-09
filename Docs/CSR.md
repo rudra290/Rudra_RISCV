@@ -51,7 +51,7 @@ The following are implementation choices for this milestone. All data paths are 
 | 0x344 / 0x144 | mip / sip | M software can set SSIP, STIP and SEIP. The external supervisor timer and external interrupt signals are ORed into STIP and SEIP on reads. CSR set/clear operations modify only the stored pending bits. Machine interrupt bits reflect platform inputs. The sip view exposes delegated bits and permits writes only to delegated SSIP. |
 | 0x305 / 0x105 | mtvec / stvec | Independent base registers with direct mode only. Store bits 63–2, read bits 1–0 as zero on every write. |
 | 0x340 / 0x140 | mscratch / sscratch | Independent full-width read/write storage. Add both constants. |
-| 0x341 / 0x141 | mepc / sepc | Independent full-width values with bits 1–0 always zero for this four-byte instruction core. |
+| 0x341 / 0x141 | mepc / sepc | Independent full-width values with bit 0 always zero for halfword-aligned instructions. |
 | 0x342 / 0x142 | mcause / scause | Independent software-writable cause registers. For scause, preserve bit 63 and codes 0–31 (Privileged Architecture §12.1.8). Ignore larger codes. For mcause, accept exception codes 0, 2, 3, 4, 6, 8, 9, 11 and interrupt codes 1, 3, 5, 7, 9, 11 (bit 63 set). For other values preserve the previous value. Hardware trap entry writes the selected cause register. |
 | 0x343 / 0x143 | mtval / stval | Independent full-width software read/write storage. |
 | 0x180 | satp | Bare only. Return zero for every read. Accept writes without a fault, leaving MODE, ASID and PPN zero. |

@@ -33,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("help", help="List available project commands.")
     simulate = commands.add_parser("sim", help="Run the testbenches selected by an RV64 ISA string.")
     simulate.add_argument(
-        "isa", nargs="?", default="RV64IM_Zicsr", type=parse_isa, metavar="ISA",
+        "isa", nargs="?", default="RV64IMC_Zicsr", type=parse_isa, metavar="ISA",
         help="for example RV64I, RV64M, RV64IM, RV64IMAC_Zicsr, FIFO, or MODES (default: %(default)s). "
              f"Available testbenches: {', '.join(sim.TESTBENCHES | sim.UTILITY_BENCHES)}.",
     )

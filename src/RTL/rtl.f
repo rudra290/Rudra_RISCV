@@ -13,6 +13,7 @@ stage2/controller.sv
 stage2/imm_extend.sv
 stage2/main_decoder.sv
 stage2/reg_file.sv
+stage2/compressed_decoder.sv
 stage2/decode_stage.sv
 stage3/alu.sv
 stage3/muldiv_unit.sv

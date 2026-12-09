@@ -150,14 +150,14 @@ module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
             stval <= '0;
         end else if (mode_action == MODE_TRAP) begin
             if (trap_to_s) begin
-                sepc <= trap_pc & ~64'd3;
+                sepc <= trap_pc & ~64'd1;
                 scause <= trap_cause;
                 stval <= trap_value;
                 status[8] <= privilege == PRIV_S; // SPP
                 status[5] <= status[1];           // SPIE <- SIE
                 status[1] <= 1'b0;
             end else begin
-                mepc <= trap_pc & ~64'd3;
+                mepc <= trap_pc & ~64'd1;
                 mcause <= trap_cause;
                 mtval <= trap_value;
                 status[12:11] <= privilege;       // MPP
@@ -186,8 +186,8 @@ module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
                 CSR_STVEC:    stvec <= {candidate[63:2], 2'b00};
                 CSR_MSCRATCH: mscratch <= candidate;
                 CSR_SSCRATCH: sscratch <= candidate;
-                CSR_MEPC:     mepc <= {candidate[63:2], 2'b00};
-                CSR_SEPC:     sepc <= {candidate[63:2], 2'b00};
+                CSR_MEPC:     mepc <= {candidate[63:1], 1'b0};
+                CSR_SEPC:     sepc <= {candidate[63:1], 1'b0};
                 CSR_MCAUSE:   if (legal_mcause(candidate)) mcause <= candidate;
                 CSR_SCAUSE:   if (candidate[62:5] == 0) scause <= candidate;
                 CSR_MTVAL:    mtval <= candidate;

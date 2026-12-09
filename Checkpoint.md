@@ -48,6 +48,10 @@ Project roadmap and milestone tracker for **Rudra_RISCV** (a 5-stage pipelined 6
   - Execute holds the instruction during radix-2 iteration and forwards the completed result through the memory stage. An interrupt discards partial work and saves the instruction PC for retry.
   - Run `uv run sim RV64M` for 34 writeback checks and a load/divide/store sequence interrupted by reset and a machine software interrupt.
 
+- [x] **Compressed integer instructions (RV64C)**
+  - Expand all 33 compressed integer instruction forms into the existing 32-bit decoder. Fetch supports mixed instruction lengths and trap returns preserve halfword addresses.
+  - Run `uv run sim RV64C` for the mixed-width program and its store and trap checks.
+
 ---
 
 ## Upcoming

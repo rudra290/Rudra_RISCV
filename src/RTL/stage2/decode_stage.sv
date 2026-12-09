@@ -22,7 +22,7 @@ module decode_stage import cpu_pkg::*; (
         .clk, .flush(FlushD), .in_valid(!StallD), .in_ready(unused_ready), .in_data(fetch_data),
         .out_ready(!StallD), .out_valid(validD), .out_data(d));
 
-    assign decoded = d.instr;
+    compressed_decoder expand (.instr(d.instr), .expanded(decoded));
     assign word_op = decoded.r.opcode inside {OP_W, OP_IMM_W};
     // Immediate and CSR address fields do not create GPR dependencies.
     assign csr_access = ctrl.csr_op != CSR_NONE;
