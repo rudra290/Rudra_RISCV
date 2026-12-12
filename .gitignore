@@ -8,3 +8,4 @@ Output/waveform_rv64*.vcd
 Output/waveform_i.vcd
 Output/waveform_zicsr.vcd
 Output/waveform_m.vcd
+Output/waveform_c.vcd
