@@ -16,3 +16,5 @@
 ../TB/tb_zicsr.sv
 ../TB/tb_modes.sv
 ../TB/tb_rv64c.sv
+../TB/rv64f_checks.sv
+../TB/tb_rv64f.sv

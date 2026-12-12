@@ -52,16 +52,17 @@ Project roadmap and milestone tracker for **Rudra_RISCV** (a 5-stage pipelined 6
   - Expand all 33 compressed integer instruction forms into the existing 32-bit decoder. Fetch supports mixed instruction lengths and trap returns preserve halfword addresses.
   - Run `uv run sim RV64C` for the mixed-width program and its store and trap checks.
 
+- [x] **Optional RV64F state and data transfers**
+  - Default-off `HAS_F`, shared `mstatus.FS` / `sstatus.FS`, SD, `fcsr` aliases and 32 × 32-bit FP registers.
+  - FLW, FSW, FMV.W.X, FMV.X.W and all three single-precision sign-injection forms use bank-aware forwarding and load-use checks.
+  - Run `uv run sim RV64F` for both builds. See the [manager review and pipeline plan](Docs/RV64F.md).
+
 ---
 
 ## Upcoming
 
-- [ ] **Floating-Point Unit for F extension (RV64F)**
-  - Add a 32-entry floating-point register file (`f0`–`f31`, NaN-boxed 32-bit values in 64-bit registers when paired with `D` or stored as 32-bit for `F`-only) and `fcsr` (`frm` rounding mode + `fflags` exception flags: `NV`, `DZ`, `OF`, `UF`, `NX`).
-  - Implement IEEE-754 single-precision FPU datapath and decode support (`src/RTL/stage2/main_decoder.sv` / FP decoder):
-    - Load/Store: `FLW`, `FSW` (`opcode = 7'b0000111` / `7'b0100111`, `funct3 = 3'b010`).
-    - Fused Multiply-Add: `FMADD.S`, `FMSUB.S`, `FNMSUB.S`, `FNMADD.S`.
-    - Arithmetic & Sqrt: `FADD.S`, `FSUB.S`, `FMUL.S`, `FDIV.S`, `FSQRT.S`.
-    - Sign-injection, Min/Max, Compare, Classify: `FSGNJ.S`, `FSGNJN.S`, `FSGNJX.S`, `FMIN.S`, `FMAX.S`, `FEQ.S`, `FLT.S`, `FLE.S`, `FCLASS.S`.
-    - Int ↔ Float conversions & moves (RV64F): `FCVT.W.S`, `FCVT.WU.S`, `FCVT.L.S`, `FCVT.LU.S`, `FCVT.S.W`, `FCVT.S.WU`, `FCVT.S.L`, `FCVT.S.LU`, `FMV.X.W`, `FMV.W.X`.
-  - Integrate multi-cycle FPU latency/stall signals with `src/RTL/hazards_unit.sv` and add an `RV64F` testbench (`src/TB/tb_rv64f.sv`) wired into `script/sim.py`.
+- [ ] **Complete RV64F single-precision arithmetic**
+  - Pipeline FADD.S and FSUB.S with ordered flag updates, bypassing and an initiation interval of one cycle for independent operations.
+  - Add FMUL.S and fused FMADD.S, FMSUB.S, FNMSUB.S and FNMADD.S with a third source and one rounding step.
+  - Add FMIN.S, FMAX.S, FEQ.S, FLT.S, FLE.S, FCLASS.S, all eight W/WU/L/LU conversions, FDIV.S and FSQRT.S.
+  - Verify rounding, accrued flags, corner cases, hazards, reset, interrupt delivery and throughput against the [release criteria](Docs/RV64F.md#mandatory-milestones).

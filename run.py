@@ -34,12 +34,13 @@ def main(argv: list[str] | None = None) -> int:
     simulate = commands.add_parser("sim", help="Run the testbenches selected by an RV64 ISA string.")
     simulate.add_argument(
         "isa", nargs="?", default="RV64IMC_Zicsr", type=parse_isa, metavar="ISA",
-        help="for example RV64I, RV64M, RV64IM, RV64IMAC_Zicsr, FIFO, or MODES (default: %(default)s). "
+        help="for example RV64I, RV64M, RV64F, RV64IM, RV64IMAC_Zicsr, FIFO, or MODES (default: %(default)s). "
              f"Available testbenches: {', '.join(sim.TESTBENCHES | sim.UTILITY_BENCHES)}.",
     )
     simulate.set_defaults(handler=lambda args: sim.main(args.isa))
     synthesis = commands.add_parser("synth", help="Report mapped Sky130A standard-cell counts and area.")
-    synthesis.set_defaults(handler=lambda args: synth.main())
+    synthesis.add_argument("--with-f", action="store_true", help="Include the partial RV64F hardware (HAS_F=1).")
+    synthesis.set_defaults(handler=lambda args: synth.main(with_f=args.with_f))
 
     if argv is None:
         argv = sys.argv[1:]

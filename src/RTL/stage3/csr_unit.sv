@@ -1,6 +1,7 @@
 `timescale 1ns/1ns
-module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
-    input logic clk, reset, accept,
+module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parameter bit HAS_F = 1'b0) (
+    input logic clk, reset, accept, fp_write,
+    output logic fp_enabled,
     input privilege_mode_t privilege,
     input mode_action_t mode_action,
     input xword_t trap_pc, trap_cause, trap_value,
@@ -17,7 +18,8 @@ module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     input irq_inputs_t irq
 );
     // SIE/SPIE/SPP are shared with sstatus. MIE/MPIE/MPP are machine-only.
-    localparam xword_t SSTATUS_MASK = 64'h122;
+    localparam xword_t FS_MASK = HAS_F ? 64'h6000 : '0;
+    localparam xword_t SSTATUS_MASK = 64'h122 | FS_MASK;
     localparam xword_t MSTATUS_MASK = SSTATUS_MASK | 64'h1888;
     localparam xword_t UXL64 = 64'd2 << 32, SXL64 = 64'd2 << 34;
     localparam xword_t SSIP = 64'd1 << 1;
@@ -29,6 +31,10 @@ module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     xword_t stvec, sscratch, sepc, scause, stval;
     xword_t visible, candidate, next_status;
     logic present;
+    logic [7:0] fcsr;
+    xword_t dirty_summary;
+    assign fp_enabled = HAS_F && status[14:13] != 0;
+    assign dirty_summary = HAS_F && status[14:13] == 2'b11 ? 64'd1 << 63 : '0;
 
     xword_t pending, enabled, machine_irqs, supervisor_irqs, eligible;
     always_comb begin
@@ -57,8 +63,16 @@ module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     always_comb begin
         present = 1'b1;
         case (addr)
-            CSR_MSTATUS:  visible = status | UXL64 | SXL64;
-            CSR_SSTATUS:  visible = (status & SSTATUS_MASK) | UXL64;
+            CSR_FFLAGS, CSR_FRM, CSR_FCSR: begin
+                present = fp_enabled;
+                case (addr)
+                    CSR_FFLAGS: visible = xword_t'(fcsr[4:0]);
+                    CSR_FRM:    visible = xword_t'(fcsr[7:5]);
+                    default:    visible = xword_t'(fcsr);
+                endcase
+            end
+            CSR_MSTATUS:  visible = status | UXL64 | SXL64 | dirty_summary;
+            CSR_SSTATUS:  visible = (status & SSTATUS_MASK) | UXL64 | dirty_summary;
             CSR_MEDELEG:  visible = medeleg;
             CSR_MIDELEG:  visible = mideleg;
             CSR_MIE:      visible = mie;
@@ -134,6 +148,7 @@ module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     always_ff @(posedge clk) begin
         if (reset) begin
             status <= '0;
+            fcsr <= '0;
             medeleg <= '0;
             mideleg <= '0;
             mie <= '0;
@@ -172,8 +187,19 @@ module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
             status[8] <= 1'b0;
             status[1] <= status[5];
             status[5] <= 1'b1;
+        end else if (HAS_F && fp_write) begin
+            // Accepted E-stage writes are irrevocable in the current Bare memory model.
+            status[14:13] <= 2'b11;
         end else if (accept && write_intent && !illegal) begin
             case (addr)
+                CSR_FFLAGS, CSR_FRM, CSR_FCSR: if (HAS_F) begin
+                    status[14:13] <= 2'b11;
+                    case (addr)
+                        CSR_FFLAGS: fcsr[4:0] <= candidate[4:0];
+                        CSR_FRM:    fcsr[7:5] <= candidate[2:0];
+                        default:    fcsr <= candidate[7:0];
+                    endcase
+                end
                 CSR_MSTATUS:  status <= next_status;
                 CSR_SSTATUS:  status <= (status & ~SSTATUS_MASK) | (candidate & SSTATUS_MASK);
                 CSR_MEDELEG:  medeleg <= candidate & DELEG_EXCEPTIONS;

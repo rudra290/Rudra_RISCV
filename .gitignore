@@ -9,3 +9,5 @@ Output/waveform_i.vcd
 Output/waveform_zicsr.vcd
 Output/waveform_m.vcd
 Output/waveform_c.vcd
+Output/waveform_f.vcd
+Output/synth_f.txt

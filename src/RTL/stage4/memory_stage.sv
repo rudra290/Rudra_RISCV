@@ -6,7 +6,7 @@ module memory_stage import cpu_pkg::*; (
     input xword_t ReadData,
     output logic MemWriteM, RegWriteM,
     output funct3_t funct3,
-    output reg_id_t RdM,
+    output reg_tag_t RdM,
     output xword_t Mem_WrAddr, Mem_WrData, mem_forward,
     output writeback_t writeback_data
 );
@@ -18,7 +18,7 @@ module memory_stage import cpu_pkg::*; (
 
     assign {MemWriteM, funct3, Mem_WrAddr, Mem_WrData} =
            {validM && !reset && m.mem_write, m.funct3, m.wb.alu, m.wb.store_data};
-    assign {RdM, RegWriteM} = {m.wb.rd, validM && m.wb.reg_write};
+    assign {RdM, RegWriteM} = {m.wb.fp_write, m.wb.rd, validM && (m.wb.reg_write || m.wb.fp_write)};
 
     // Loads become available in writeback. Other results bypass from memory.
     assign mem_forward = m.wb.result_src[1] ?

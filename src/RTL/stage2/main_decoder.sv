@@ -1,5 +1,6 @@
 `timescale 1ns/1ns
-module main_decoder import cpu_pkg::*; (
+module main_decoder import cpu_pkg::*; #(parameter bit HAS_F = 1'b0) (
+    input reg_id_t rs2,
     input opcode_t op,
     input funct3_t funct3,
     input funct7_t funct7,
@@ -11,9 +12,9 @@ module main_decoder import cpu_pkg::*; (
         ALUOp = '0;
         priority casez (op)
             LOAD: if (funct3 inside {[3'd0:3'd6]})
-                ctrl = '{reg_write: 1, alu_src: 1, result_src: 2'd1, csr_op: CSR_NONE, default: '0};
+                ctrl = '{reg_write: 1, alu_src: 1, result_src: 2'd1, csr_op: CSR_NONE, fp_op: FP_NONE, default: '0};
             OP_IMM: begin
-                ctrl = '{reg_write: 1, alu_src: 1, csr_op: CSR_NONE, default: '0};
+                ctrl = '{reg_write: 1, alu_src: 1, csr_op: CSR_NONE, fp_op: FP_NONE, default: '0};
                 ALUOp = 2'd2;
                 if ((funct3 == 3'b001 && funct7[6:1] != 0) ||
                     (funct3 == 3'b101 && !(funct7[6:1] inside {6'h00, 6'h10}))) begin
@@ -23,31 +24,55 @@ module main_decoder import cpu_pkg::*; (
                 end
             end
             OP_IMM_W: begin
-                ctrl = '{reg_write: 1, alu_src: 1, csr_op: CSR_NONE, default: '0};
+                ctrl = '{reg_write: 1, alu_src: 1, csr_op: CSR_NONE, fp_op: FP_NONE, default: '0};
                 ALUOp = 2'd2;
             end
             STORE: if (funct3 inside {[3'd0:3'd3]})
-                ctrl = '{imm_src: 2'd1, alu_src: 1, mem_write: 1, csr_op: CSR_NONE, default: '0};
+                ctrl = '{imm_src: 2'd1, alu_src: 1, mem_write: 1, csr_op: CSR_NONE, fp_op: FP_NONE, default: '0};
             OP, OP_W: begin
                 if (funct7 == FUNCT7_MULDIV) begin
                     // OP-32 defines MULW and the four divide/remainder forms.
                     ctrl.muldiv = op == OP || funct3 == 3'b000 || funct3[2];
                     ctrl.reg_write = ctrl.muldiv;
                 end else begin
-                    ctrl = '{reg_write: 1, imm_src: 'x, csr_op: CSR_NONE, default: '0};
+                    ctrl = '{reg_write: 1, imm_src: 'x, csr_op: CSR_NONE, fp_op: FP_NONE, default: '0};
                     ALUOp = 2'd2;
                 end
             end
             7'b0?10111: begin // LUI or AUIPC, bit 5 selects the upper result.
-                ctrl = '{reg_write: 1, imm_src: 'x, alu_src: 'x, result_src: 2'd3, csr_op: CSR_NONE, default: '0};
+                ctrl = '{reg_write: 1, imm_src: 'x, alu_src: 'x, result_src: 2'd3, csr_op: CSR_NONE, fp_op: FP_NONE, default: '0};
                 ALUOp = 'x;
             end
             BRANCH: begin
-                ctrl = '{imm_src: 2'd2, branch_en: 1, csr_op: CSR_NONE, default: '0};
+                ctrl = '{imm_src: 2'd2, branch_en: 1, csr_op: CSR_NONE, fp_op: FP_NONE, default: '0};
                 ALUOp = 2'd1;
             end
-            JALR: ctrl = '{reg_write: 1, alu_src: 1, result_src: 2'd2, jalr: 1, csr_op: CSR_NONE, default: '0};
-            JAL:  ctrl = '{reg_write: 1, imm_src: 2'd3, result_src: 2'd2, jump: 1, csr_op: CSR_NONE, default: '0};
+            JALR: ctrl = '{reg_write: 1, alu_src: 1, result_src: 2'd2, jalr: 1, csr_op: CSR_NONE, fp_op: FP_NONE, default: '0};
+            JAL:  ctrl = '{reg_write: 1, imm_src: 2'd3, result_src: 2'd2, jump: 1, csr_op: CSR_NONE, fp_op: FP_NONE, default: '0};
+            LOAD_FP, STORE_FP, OP_FP, MADD, MSUB, NMSUB, NMADD: begin
+                // Recognize the whole opcode space even in integer-only builds.
+                ctrl.fp_op = FP_UNSUPPORTED;
+                if (HAS_F && op == LOAD_FP && funct3 == 3'b010) begin
+                    ctrl.fp_op = FP_LOAD;
+                    ctrl.alu_src = 1;
+                    ctrl.result_src = 2'd1;
+                end else if (HAS_F && op == STORE_FP && funct3 == 3'b010) begin
+                    ctrl.fp_op = FP_STORE;
+                    ctrl.mem_write = 1;
+                    ctrl.alu_src = 1;
+                    ctrl.imm_src = 2'd1;
+                end else if (HAS_F && op == OP_FP) begin
+                    case (funct7)
+                        7'h10: if (funct3 <= 2) ctrl.fp_op = FP_SIGN;
+                        7'h70: if (rs2 == 0 && funct3 == 0) begin
+                            ctrl.fp_op = FP_TO_X;
+                            ctrl.reg_write = 1;
+                        end
+                        7'h78: if (rs2 == 0 && funct3 == 0) ctrl.fp_op = FP_FROM_X;
+                        default: ;
+                    endcase
+                end
+            end
             SYSTEM: begin
                 case (funct3)
                     3'b001, 3'b101: ctrl.csr_op = CSR_WRITE;

@@ -1,18 +1,18 @@
 `timescale 1ns/1ns
 
-module hazards_unit (
-    input logic [4:0] Rs1D, Rs2D, Rs1E, Rs2E, RdE,
+module hazards_unit import cpu_pkg::*; (
+    input reg_tag_t Rs1D, Rs2D, Rs1E, Rs2E, RdE,
     input logic PCSrc, muldiv_wait,
     input logic [1:0] ResultSrcE,
-    input logic [4:0] RdM,
+    input reg_tag_t RdM,
     input logic RegWriteM,
-    input logic [4:0] RdW,
+    input reg_tag_t RdW,
     input logic RegWriteW, JalrE,
     output logic StallF, StallD, FlushD, FlushE,
     output logic [1:0] ForwardAE, ForwardBE
 );
     // Prefer the younger writer when both stages target the same register.
-    function automatic logic [1:0] forward_select(input logic [4:0] rs);
+    function automatic logic [1:0] forward_select(input reg_tag_t rs);
         if (rs != 0 && rs == RdM && RegWriteM) return 2'b10;
         if (rs != 0 && rs == RdW && RegWriteW) return 2'b01;
         return 2'b00;

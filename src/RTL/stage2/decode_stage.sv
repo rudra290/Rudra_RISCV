@@ -1,11 +1,11 @@
 `timescale 1ns/1ns
-module decode_stage import cpu_pkg::*; (
+module decode_stage import cpu_pkg::*; #(parameter bit HAS_F = 1'b0) (
     input logic clk, StallD, FlushD,
     input fetch_t fetch_data,
     input decode_t ctrl,
     input alu_fn_t alu_fn,
     input logic RegWriteW,
-    input reg_id_t RdW,
+    input reg_tag_t RdW,
     input xword_t Result,
     output logic validD,
     output instr_t decoded,
@@ -15,7 +15,8 @@ module decode_stage import cpu_pkg::*; (
     logic unused_ready;
     xword_t rd1, rd2, imm;
     reg_id_t rs1, rs2;
-    logic word_op, csr_access;
+    logic [31:0] fp_a, fp_b;
+    logic word_op, csr_access, fp_rs1, fp_rs2;
 
     // Flush takes priority when a redirect coincides with a decode stall.
     fifo #(.T(fetch_t), .DEPTH(1)) fetch_decode (
@@ -26,20 +27,34 @@ module decode_stage import cpu_pkg::*; (
     assign word_op = decoded.r.opcode inside {OP_W, OP_IMM_W};
     // Immediate and CSR address fields do not create GPR dependencies.
     assign csr_access = ctrl.csr_op != CSR_NONE;
+    assign fp_rs1 = ctrl.fp_op inside {FP_TO_X, FP_SIGN};
+    assign fp_rs2 = ctrl.fp_op inside {FP_STORE, FP_SIGN};
     assign rs1 = csr_access && decoded.r.funct3[2] ? 5'd0 : decoded.r.rs1;
-    assign rs2 = csr_access ? 5'd0 : decoded.r.rs2;
-    reg_file rf (.clk, .wr_en(RegWriteW), .word_read(word_op),
+    assign rs2 = csr_access || (ctrl.fp_op != FP_NONE && !fp_rs2) ? 5'd0 : decoded.r.rs2;
+    reg_file rf (.clk, .wr_en(RegWriteW && !RdW.fp), .word_read(word_op),
                  .rd_addr1(rs1), .rd_addr2(rs2),
-                 .wr_addr(RdW), .wr_data(Result), .rd_data1(rd1), .rd_data2(rd2));
+                 .wr_addr(RdW.index), .wr_data(Result), .rd_data1(rd1), .rd_data2(rd2));
+    if (HAS_F) begin : with_fp
+        reg_file #(.DATA_WIDTH(32), .HARDWIRE_ZERO(0)) frf (
+            .clk, .wr_en(RegWriteW && RdW.fp), .word_read(1'b0), .rd_addr1(rs1), .rd_addr2(rs2),
+            .wr_addr(RdW.index), .wr_data(Result[31:0]), .rd_data1(fp_a), .rd_data2(fp_b));
+    end else begin : without_fp
+        assign {fp_a, fp_b} = '0;
+    end
     imm_extend ext (.instr(decoded.raw[31:7]), .immsrc(ctrl.imm_src), .immext(imm));
 
     assign execute_data = '{csr_op: ctrl.csr_op, muldiv: ctrl.muldiv, raw_instr: decoded.raw,
+                            fp_op: ctrl.fp_op,
+                            fp_write: ctrl.fp_op inside {FP_LOAD, FP_FROM_X, FP_SIGN},
                             reg_write: ctrl.reg_write && (!csr_access || decoded.r.rd != 0),
                             mem_write: ctrl.mem_write, jump: ctrl.jump,
                             jalr: ctrl.jalr, branch_en: ctrl.branch_en, alu_src: ctrl.alu_src,
                             word_op: word_op, upper_imm_only: decoded.raw[5],
                             result_src: ctrl.result_src, alu_fn: alu_fn,
-                            rs1: rs1, rs2: rs2, rd: decoded.r.rd, funct3: decoded.r.funct3,
-                            a: rd1, b: rd2, imm: imm, pc: d.pc, pc4: d.pc4,
+                            rs1: {fp_rs1, rs1}, rs2: {fp_rs2, rs2},
+                            rd: decoded.r.rd, funct3: decoded.r.funct3,
+                            a: fp_rs1 ? xword_t'(fp_a) : rd1,
+                            b: fp_rs2 ? xword_t'(fp_b) : rd2,
+                            imm: imm, pc: d.pc, pc4: d.pc4,
                             upper_imm: XLEN'($signed({decoded.raw[31:12], 12'b0}))};
 endmodule

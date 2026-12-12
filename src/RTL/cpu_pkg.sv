@@ -3,6 +3,8 @@ package cpu_pkg;
     parameter int XLEN = 64;
     typedef logic [XLEN-1:0] xword_t;
     typedef logic [4:0] reg_id_t;
+    // Hazard comparisons include the bank. Only the all-zero tag denotes x0.
+    typedef struct packed {logic fp; reg_id_t index;} reg_tag_t;
     typedef logic [2:0] funct3_t;
     typedef logic [5:0] funct6_t;
 
@@ -21,6 +23,7 @@ package cpu_pkg;
     typedef enum logic [1:0] {MODE_KEEP, MODE_TRAP, MODE_MRET, MODE_SRET} mode_action_t;
 
     typedef enum logic [11:0] {
+        CSR_FFLAGS = 12'h001, CSR_FRM = 12'h002, CSR_FCSR = 12'h003,
         CSR_SSTATUS = 12'h100, CSR_SIE = 12'h104, CSR_STVEC = 12'h105,
         CSR_SSCRATCH = 12'h140, CSR_SEPC = 12'h141, CSR_SCAUSE = 12'h142, CSR_STVAL = 12'h143,
         CSR_SIP = 12'h144, CSR_SATP = 12'h180,
@@ -33,6 +36,8 @@ package cpu_pkg;
     typedef enum logic [6:0] {
         LOAD = 7'h03, OP_IMM = 7'h13, AUIPC = 7'h17, OP_IMM_W = 7'h1b,
         STORE = 7'h23, OP = 7'h33, LUI = 7'h37, OP_W = 7'h3b,
+        LOAD_FP = 7'h07, STORE_FP = 7'h27, OP_FP = 7'h53,
+        MADD = 7'h43, MSUB = 7'h47, NMSUB = 7'h4b, NMADD = 7'h4f,
         BRANCH = 7'h63, JALR = 7'h67, JAL = 7'h6f, SYSTEM = 7'h73
     } opcode_t;
     typedef enum logic [3:0] {
@@ -43,6 +48,10 @@ package cpu_pkg;
     typedef enum logic [2:0] {
         CSR_NONE, CSR_WRITE, CSR_SET, CSR_CLEAR, CSR_RESERVED
     } csr_op_t;
+
+    typedef enum logic [2:0] {
+        FP_NONE, FP_UNSUPPORTED, FP_LOAD, FP_STORE, FP_TO_X, FP_FROM_X, FP_SIGN
+    } fp_op_t;
 
     typedef union packed {
         logic [31:0] raw;
@@ -58,6 +67,7 @@ package cpu_pkg;
     typedef struct packed {
         csr_op_t csr_op;
         logic muldiv;
+        fp_op_t fp_op;
         logic reg_write;
         logic [1:0] imm_src;
         logic alu_src, mem_write;
@@ -73,17 +83,20 @@ package cpu_pkg;
     typedef struct packed {
         csr_op_t csr_op;
         logic muldiv;
+        fp_op_t fp_op;
+        logic fp_write;
         logic [31:0] raw_instr;
         logic reg_write, mem_write, jump, jalr, branch_en, alu_src, word_op, upper_imm_only;
         logic [1:0] result_src;
         alu_fn_t alu_fn;
-        reg_id_t rs1, rs2, rd;
+        reg_tag_t rs1, rs2;
+        reg_id_t rd;
         funct3_t funct3;
         xword_t a, b, imm, upper_imm, pc, pc4;
     } execute_t;
 
     typedef struct packed {
-        logic reg_write;
+        logic reg_write, fp_write;
         logic [1:0] result_src;
         reg_id_t rd;
         xword_t alu, store_data, pc4, pc, upper_result;

@@ -35,7 +35,7 @@ Match opcode SYSTEM (0x73). Bits 31–20 select the CSR. Bits 19–15 encode eit
 
 A successful read supplies the old architectural value to rd when rd differs from x0. Check address existence and privilege even when rd is x0. An attempted write to an address with bits 11–10 equal to 11 is illegal, including when a nonzero source register contains zero. In contrast, a legal write to a writable address with fixed fields discards writes to those fields. Read suppression describes architectural intent; the combinational read mux may still produce a value. [Zicsr 2.0, CSR instructions and Table 1](https://docs.riscv.org/reference/isa/v20260120/unpriv/zicsr.html)
 
-Use an explicit address case and require current privilege ≥ address bits 9–8 for a listed address (U=0, S=1, M=3). Reject reserved current-mode encoding 2. M can access both banks, S can access the S addresses, and U has no listed addresses. Unsupported addresses fault for every operation. Within SYSTEM, reserve funct3=000 for the separate privileged-instruction decoder. Decode ECALL, EBREAK, MRET, SRET, WFI and SFENCE.VMA there; other encodings in that group trap as illegal. Treat reserved funct3=100 as an unsupported SYSTEM encoding on the same illegal-instruction output. Preserve unrelated opcode behavior.
+Use an explicit address case and require current privilege ≥ address bits 9–8 for a listed address (U=0, S=1, M=3). Reject reserved current-mode encoding 2. M can access both banks, S can access the S addresses, and U can access only the optional FP CSRs when FS is enabled. Unsupported addresses fault for every operation. Within SYSTEM, reserve funct3=000 for the separate privileged-instruction decoder. Decode ECALL, EBREAK, MRET, SRET, WFI and SFENCE.VMA there; other encodings in that group trap as illegal. Treat reserved funct3=100 as an unsupported SYSTEM encoding on the same illegal-instruction output. Preserve unrelated opcode behavior.
 
 ## Register map and chosen field policies
 
@@ -43,7 +43,8 @@ The following are implementation choices for this milestone. All data paths are 
 
 | Address | CSR | Software-visible behavior |
 |---|---|---|
-| 0x300 / 0x100 | mstatus / sstatus | Store SIE[1], MIE[3], SPIE[5], MPIE[7], SPP[8], MPP[12:11]. For writes of MPP=2, keep the previous MPP. Report UXL[33:32]=2 and SXL[35:34]=2 in mstatus. sstatus exposes only SIE, SPIE, SPP and fixed UXL. A supervisor write preserves all machine-only fields. |
+| 0x300 / 0x100 | mstatus / sstatus | Store SIE[1], MIE[3], SPIE[5], MPIE[7], SPP[8], MPP[12:11]. For writes of MPP=2, keep the previous MPP. Report UXL[33:32]=2 and SXL[35:34]=2 in mstatus. sstatus exposes SIE, SPIE, SPP and fixed UXL. With `HAS_F=1`, both views also expose shared writable FS[14:13] and read-only SD[63] (FS=3). A supervisor write preserves all machine-only fields. |
+| 0x001 / 0x002 / 0x003 | fflags / frm / fcsr | With `HAS_F=1` and FS nonzero, U/S/M can access bits 4–0, bits 7–5 right-justified, or all eight bits respectively. Writes preserve other fields and mark FS Dirty. Off or absent accesses trap. [FP state and instructions](RV64F.md) |
 | 0x301 | misa | Return zero, the standard option for an unimplemented ISA-discovery register. Writes at this machine read/write address are legal and ignored. This avoids advertising extensions from the roadmap. |
 | 0x302 | medeleg | Store bits 2, 3, 8 and 9 (illegal instruction, breakpoint, U/S environment calls). Bit 11 and all other bits read zero. The hardware consults this mask for synchronous exceptions originating in S/U. |
 | 0x303 | mideleg | Store supervisor interrupt delegation bits 1, 5 and 9. |

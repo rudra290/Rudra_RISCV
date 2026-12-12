@@ -4,7 +4,7 @@ A 5-stage pipelined **64-bit RISC-V** processor implemented in SystemVerilog, fe
 
 The core implements the existing 37 integer instruction mnemonics with RV64I semantics. The register file has 32 × 64-bit registers. Instructions occupy two or four bytes, and register and immediate shifts use six-bit shift counts.
 
-The combinational RV64C decoder expands 16-bit integer instructions into ordinary 32-bit instructions before the existing controller. The instruction ROM packs halfwords low first. At the bare core interface, `Instr[15:0]` holds the halfword at `PC` and `Instr[31:16]` holds the halfword at `PC+2`. Unsupported encodings, including floating-point forms on this integer core, raise an illegal-instruction trap.
+The combinational RV64C decoder expands 16-bit integer instructions into ordinary 32-bit instructions before the existing controller. The instruction ROM packs halfwords low first. At the bare core interface, `Instr[15:0]` holds the halfword at `PC` and `Instr[31:16]` holds the halfword at `PC+2`. Unsupported compressed encodings, including compressed double-precision forms, raise an illegal-instruction trap.
 
 The RV64M extension adds all 13 multiply, divide and remainder instructions. The modified Booth multiplier processes four radix-4 digits (eight bits) per clock. A Dadda tree reduces the four partial products, the sign corrections and the accumulator to two rows before a single final addition. The unit reuses this tree each cycle and isolates the divider input during multiplication. Including operand capture, MUL, MULH, MULHSU and MULHU stall execute for nine cycles and MULW for five. Restoring division and remainder take 64 iterations, including word operations. Division by zero takes a short path. While the unit runs, fetch and decode stall and older instructions drain. An interrupt can preempt the operation and return to its PC for retry.
 
@@ -45,6 +45,24 @@ The RV64 core resets in M and executes in M, S or U after trap returns. Its 21 m
 
 Connect the core or wrapper's `irq` port to synchronous machine software/timer/external and supervisor timer/external levels. Tie unused lines low. M-mode software can also set supervisor pending bits in mip. On trap entry, `fault_valid` pulses for one cycle with the saved PC, cause and trap value. This milestone covers privileged/SYSTEM exceptions. Memory uses the existing Bare model.
 
+## Optional floating-point hardware (partial RV64F)
+
+Set `HAS_F=1` on `pl_riscv_cpu` or `riscv_cpu` to include a 32 × 32-bit FP register file, FP control registers and seven instructions. The default build omits the FP register file. Both builds trap on unsupported FP instructions. **Floating-point arithmetic is still pending.** See the [implementation plan, manager review and synthesis results](Docs/RV64F.md).
+
+After reset in M-mode, enable access using the standard FS field. An S-mode supervisor can use `sstatus` instead.
+
+```asm
+li      t0, 0x2000
+csrs    mstatus, t0       # Off -> Initial
+fmv.w.x f0, zero
+fsgnjn.s f1, f0, f0       # -0.0
+fmv.x.w t1, f1            # 0xffffffff80000000
+li      t0, 0x6000
+csrc    mstatus, t0       # Off, retains FP contents
+```
+
+The current instructions are `FLW`, `FSW`, `FMV.W.X`, `FMV.X.W`, `FSGNJ.S`, `FSGNJN.S` and `FSGNJX.S`. Use `uv run sim RV64F` to test both builds and `uv run synth --with-f` to map the enabled wrapper into `Output/synth_f.txt`. The default synthesis command remains integer-only.
+
 ## Compilation & Linting
 
 ### Assembly test image
@@ -80,13 +98,14 @@ Setup syncs the Python environment from `uv.lock`, including Volare. If the Sky1
 
 Setup uses `apt-get` or `dnf` to install missing simulation tools when available. On other systems, provide Verilator 5 or later, GNU Make, and a C++ compiler with C++20 coroutine support on `PATH` before running setup. Use a distribution package or the [Verilator installation guide](https://verilator.org/guide/latest/install.html) if your package manager provides an older version.
 
-Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C and Zicsr have runnable ISA benches. `FIFO` runs the standalone FIFO checks.
+Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C, partial RV64F and Zicsr have runnable ISA benches. `FIFO` runs the standalone FIFO checks.
 
 | Command | Testbenches |
 | --- | --- |
 | `uv run sim RV64I` | I only (53 integer execution checks) |
 | `uv run sim RV64M` | 34 multiply/divide writeback checks, multiply stall limits, plus reset and interrupt retry during a dependent load/divide/store sequence |
 | `uv run sim RV64C` | Mixed 16/32-bit execution, compressed loads, stores, control flow and trap returns |
+| `uv run sim RV64F` | Optional FP state, transfers, sign injection, hazards, traps and interrupt retry |
 | `uv run sim RV64IM` | I and M |
 | `uv run sim RV64Zicsr` | CSR bank permissions, register fields, pipeline ordering and precise fault reporting |
 | `uv run sim MODES` | M/S/U transitions, privilege checks, trap returns, interrupt priority and delegation |
@@ -94,7 +113,7 @@ Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C and Zicsr have runnabl
 | `uv run sim RV64IMAC` | Runs I, M and C and reports the missing A bench |
 | `uv run sim RV64IMAC_Zicsr` | Runs I, M, C and Zicsr and reports the missing A bench |
 
-Selectors are case-insensitive. Separate named extensions with an underscore. Repeated extensions run once. Omitting the selector runs all supported benches, currently RV64IMC_Zicsr. Run `uv run sim FIFO` separately for the FIFO utility bench.
+Selectors are case-insensitive. Separate named extensions with an underscore. Repeated extensions run once. Omitting the selector runs RV64IMC_Zicsr. Use `uv run sim RV64IMFC_Zicsr` to include the optional FP bench. Run `uv run sim FIFO` separately for the FIFO utility bench.
 
 The runner uses `src/RTL/rtl.f` and [the testbench file list](src/TB/tb.f). It runs every available requested bench and writes the combined summary to `results.txt`. A missing bench or a failed check gives the command a nonzero exit status. A single bench writes `Output/waveform.vcd`. Combined runs write separate waveforms such as `Output/waveform_i.vcd` and `Output/waveform_m.vcd`.
 

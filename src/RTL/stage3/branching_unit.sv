@@ -7,7 +7,7 @@ module branching_unit import cpu_pkg::*; (
     input logic branch_en, jump, jalr,
     input logic acceptE, zero, signed_less, unsigned_less,
     input privilege_mode_t privilege,
-    input logic illegal_csr, irq_pending,
+    input logic illegal_instr, irq_pending,
     input logic [3:0] irq_code,
     input xword_t target_pc,
     output mode_action_t mode_action,
@@ -39,7 +39,7 @@ module branching_unit import cpu_pkg::*; (
                 mode_action = MODE_TRAP;
                 cause = {1'b1, 59'd0, irq_code};
                 trap_value = '0;
-            end else if (illegal_csr || raw_instr[1:0] != 2'b11) begin
+            end else if (illegal_instr || raw_instr[1:0] != 2'b11) begin
                 mode_action = MODE_TRAP;
             end else if (raw_instr[6:0] == SYSTEM && funct3 == 0) begin
                 case (raw_instr)
