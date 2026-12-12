@@ -26,6 +26,18 @@ module tb_rv64m;
                   .Mem_WrData(store_data), .ReadData(-64'd23),
                   .Result(result), .funct3(), .PCW(pc_w), .ALUResultW(), .WriteDataW());
 
+    // Count execute stalls including the edge that captures forwarded operands.
+    int multiply_stalls;
+    always @(posedge clk) begin
+        if (reset || !dut.dp.muldiv_wait || dut.dp.execute.e.funct3[2])
+            multiply_stalls <= 0;
+        else begin
+            if (multiply_stalls >= (dut.dp.execute.e.word_op ? 5 : 9))
+                $fatal(1, "Multiply exceeded stall budget at PC %h", dut.dp.execute.e.pc);
+            multiply_stalls <= multiply_stalls + 1;
+        end
+    end
+
     class writeback_scoreboard;
         bit wrote_x3 [0:CASES-1];
         logic [63:0] writeback [0:CASES-1];

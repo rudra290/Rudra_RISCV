@@ -6,7 +6,7 @@ The core implements the existing 37 integer instruction mnemonics with RV64I sem
 
 The combinational RV64C decoder expands 16-bit integer instructions into ordinary 32-bit instructions before the existing controller. The instruction ROM packs halfwords low first. At the bare core interface, `Instr[15:0]` holds the halfword at `PC` and `Instr[31:16]` holds the halfword at `PC+2`. Unsupported encodings, including floating-point forms on this integer core, raise an illegal-instruction trap.
 
-The RV64M extension adds all 13 multiply, divide and remainder instructions. Its iterative execute unit processes one bit per clock for 64 iterations, including word operations. Division by zero takes a short path. While the unit runs, fetch and decode stall and older instructions drain. An interrupt can preempt the operation and return to its PC for retry.
+The RV64M extension adds all 13 multiply, divide and remainder instructions. The modified Booth multiplier processes four radix-4 digits (eight bits) per clock. A Dadda tree reduces the four partial products, the sign corrections and the accumulator to two rows before a single final addition. The unit reuses this tree each cycle and isolates the divider input during multiplication. Including operand capture, MUL, MULH, MULHSU and MULHU stall execute for nine cycles and MULW for five. Restoring division and remainder take 64 iterations, including word operations. Division by zero takes a short path. While the unit runs, fetch and decode stall and older instructions drain. An interrupt can preempt the operation and return to its PC for retry.
 
 ---
 
@@ -85,7 +85,7 @@ Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C and Zicsr have runnabl
 | Command | Testbenches |
 | --- | --- |
 | `uv run sim RV64I` | I only (53 integer execution checks) |
-| `uv run sim RV64M` | 34 multiply/divide writeback checks, plus reset and interrupt retry during a dependent load/divide/store sequence |
+| `uv run sim RV64M` | 34 multiply/divide writeback checks, multiply stall limits, plus reset and interrupt retry during a dependent load/divide/store sequence |
 | `uv run sim RV64C` | Mixed 16/32-bit execution, compressed loads, stores, control flow and trap returns |
 | `uv run sim RV64IM` | I and M |
 | `uv run sim RV64Zicsr` | CSR bank permissions, register fields, pipeline ordering and precise fault reporting |

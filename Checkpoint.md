@@ -45,7 +45,7 @@ Project roadmap and milestone tracker for **Rudra_RISCV** (a 5-stage pipelined 6
 
 - [x] **M extension (RV64M)**
   - Implemented all 13 register-register multiply, divide and remainder instructions, including signed/unsigned high products, division edge cases and sign-extended word results.
-  - Execute holds the instruction during radix-2 iteration and forwards the completed result through the memory stage. An interrupt discards partial work and saves the instruction PC for retry.
+  - Execute holds the instruction during modified Booth multiplication with Dadda reduction (nine stall cycles, five for MULW) or restoring division and forwards the completed result through the memory stage. An interrupt discards partial work and saves the instruction PC for retry.
   - Run `uv run sim RV64M` for 34 writeback checks and a load/divide/store sequence interrupted by reset and a machine software interrupt.
 
 - [x] **Compressed integer instructions (RV64C)**
