@@ -76,7 +76,9 @@ uv run help
 uv run sim RV64I
 ```
 
-Setup syncs the Python environment from `uv.lock` and uses `apt-get` or `dnf` to install missing simulation tools when available. On other systems, provide Verilator 5 or later, GNU Make, and a C++ compiler with C++20 coroutine support on `PATH` before running setup. Use a distribution package or the [Verilator installation guide](https://verilator.org/guide/latest/install.html) if your package manager provides an older version.
+Setup syncs the Python environment from `uv.lock`, including Volare. If the Sky130A HD Liberty file is missing, setup downloads and enables the latest Sky130 release with the HD library under `~/.volare`. Subsequent runs skip the download when the file is present.
+
+Setup uses `apt-get` or `dnf` to install missing simulation tools when available. On other systems, provide Verilator 5 or later, GNU Make, and a C++ compiler with C++20 coroutine support on `PATH` before running setup. Use a distribution package or the [Verilator installation guide](https://verilator.org/guide/latest/install.html) if your package manager provides an older version.
 
 Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C and Zicsr have runnable ISA benches. `FIFO` runs the standalone FIFO checks.
 

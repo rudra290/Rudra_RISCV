@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 
+from script.synth import LIBERTY
 from script.tools import SIMULATION_TOOLS, find_yosys, missing_tools
 
 
@@ -57,6 +58,36 @@ def check_verilator() -> bool:
     return False
 
 
+def setup_sky130(uv: str) -> int:
+    if LIBERTY.is_file():
+        return 0
+
+    volare = [uv, "run", "--no-sync", "volare"]
+    options = ["--pdk", "sky130", "--pdk-root", str(Path.home() / ".volare")]
+    print("Checking available Sky130 releases...", flush=True)
+    releases = subprocess.run(
+        [*volare, "ls-remote", *options], cwd=ROOT, stdout=subprocess.PIPE, text=True
+    )
+    if releases.returncode:
+        return releases.returncode
+
+    version = re.search(r"^[0-9a-f]{40}$", releases.stdout, re.MULTILINE)
+    if version is None:
+        print("Volare returned no Sky130 release hashes.", file=sys.stderr)
+        return 1
+
+    print(f"Installing Sky130 HD cells from {version[0]}...", flush=True)
+    result = subprocess.run(
+        [*volare, "enable", *options, "-l", "sky130_fd_sc_hd", version[0]], cwd=ROOT
+    )
+    if result.returncode:
+        return result.returncode
+    if not LIBERTY.is_file():
+        print(f"Volare finished but the Liberty file is missing: {LIBERTY}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main() -> int:
     uv = shutil.which("uv")
     if uv is None:
@@ -84,12 +115,17 @@ def main() -> int:
         return 1
 
     if find_yosys() is None:
-        print("For 'uv run synth', install Yosys with the slang plugin (included in OSS CAD Suite).")
+        print("For 'uv run synth', install Yosys with slang support (included in OSS CAD Suite).")
 
     result = subprocess.run([uv, "sync", "--locked"], cwd=ROOT, check=False)
-    if result.returncode == 0:
-        print("Setup complete. Run 'uv run help' to see the available commands.")
-    return result.returncode
+    if result.returncode:
+        return result.returncode
+
+    status = setup_sky130(uv)
+    if status:
+        return status
+    print("Setup complete. Run 'uv run help' to see the available commands.")
+    return 0
 
 
 if __name__ == "__main__":
