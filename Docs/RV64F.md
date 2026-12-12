@@ -49,11 +49,11 @@ Static rounding modes 0–4 select RNE, RTZ, RDN, RUP and RMM. Encoding 7 reads 
 
 ## Pipeline and ordering
 
-The [arithmetic unit](../src/RTL/stage3/fp_arith.sv) carries a valid bit, destination, PC and resolved rounding mode through four registered steps.
+The [arithmetic unit](../src/RTL/stage3/fp_arith.sv) carries a valid bit, destination and resolved rounding mode through four registered steps.
 
 1. Classify operands, select signs and compute the full 24 × 24-bit significand product. Addition uses a multiplier of 1. Plain multiplication uses a zero addend with the product's sign.
-2. Align the 48-bit product and the third operand in 52 bits. Four low bits preserve rounding information, including a sticky bit for discarded bits.
-3. Add or subtract aligned magnitudes. Compare them after alignment to account for subnormal operands.
+2. Shift only the term with the smaller exponent through a shared 52-bit right shifter. The fixed term needs 48 register bits. Each shift folds discarded bits into the sticky bit.
+3. Order magnitudes after alignment to account for subnormal operands. One 53-bit adder handles addition and both subtraction orders.
 4. Normalize the 53-bit sum, round once, handle special results and register the value and exception flags.
 
 For example, the exact product of 1 + 2⁻²³ and 1 − 2⁻²³ is 1 − 2⁻⁴⁶. Subtracting 1 with `FMSUB.S` gives −2⁻⁴⁶ with no flags. Separate `FMUL.S` and `FSUB.S` instructions round the product to 1 in round-to-nearest-even mode, yielding zero and NX. The [fused assembly test](../Output/rv64f_fma.s) checks both results.
@@ -61,6 +61,8 @@ For example, the exact product of 1 + 2⁻²³ and 1 − 2⁻²³ is 1 − 2⁻�
 [Decode](../src/RTL/stage2/decode_stage.sv#L28-L50) uses bits 31–27 as the third FP source only for supported R4 instructions. [Execute](../src/RTL/stage3/execute_stage.sv#L71-L100) can issue one independent arithmetic instruction each cycle. It compares all active sources against four pending destinations. A dependent instruction waits until its producer reaches memory forwarding. While held, the instruction [captures bypassed operands](../src/RTL/stage3/execute_stage.sv#L22-L41) so values arriving on different cycles remain available. The [hazard unit](../src/RTL/hazards_unit.sv#L14-L31) checks all three sources for load-use conflicts. Only x0 has a zero tag.
 
 The [comparison unit](../src/RTL/stage3/fp_compare.sv) uses forwarded operands in one execute cycle once older arithmetic drains. These six instructions ignore `frm`. Min/max writes the FP register file and marks FS Dirty. Comparisons mark FS Dirty only when raising NV, even with `rd=x0`. Classification preserves FS. An interrupted instruction updates neither flags nor destination before retry.
+
+The core sets `SEQUENTIAL_PC=1` to track the oldest in-flight PC in one register. Each overlapping instruction is four bytes long. Completion advances the PC by four when another instruction remains. After a drain, the next issue loads a fresh PC. The standalone default retains the full PC delay line for arbitrary addresses. Revisit this setting before allowing compressed instructions or redirects to overlap arithmetic.
 
 The [memory FIFO](../src/RTL/stage4/memory_stage.sv#L15-L17) always accepts one result per cycle. Completed arithmetic enters this shared path in issue order and updates FS and accrued flags on acceptance. The register write follows in writeback. Other instruction classes, illegal instructions and interrupts wait for older arithmetic to drain. An interrupt saves the first unissued PC for retry. Reset clears every pipeline valid bit. A future memory interface with backpressure must hold all four stages or buffer completions.
 
@@ -77,9 +79,9 @@ The [transfer](../Output/rv64f_test.s), [add/subtract](../Output/rv64f_add.s), [
 | Full wrapper, Sky130A HD typical corner | Register cells | Total cells | Mapped area (µm²) |
 |---|---:|---:|---:|
 | `uv run synth --without-f` | 6,375 | 39,117 | 350,297 |
-| `uv run synth` | 8,068 | 50,727 | 465,874 |
+| `uv run synth` | 7,872 | 50,416 | 458,818 |
 
-The default build uses 0.1% more mapped area than the multiply/fused milestone (465,389 µm²) and 33.0% more than the current integer-only build. These pre-layout estimates use the same instruction ROM. The cycle counts come from simulation. Clock frequency remains unverified.
+Sharing alignment, addition and PC tracking saves 196 register cells and 7,057 µm² (1.5% of the full wrapper) against the comparison milestone (465,874 µm²). These pre-layout estimates use the same instruction ROM. The cycle counts come from simulation. Clock frequency remains unverified.
 
 ## Mandatory milestones
 

@@ -39,6 +39,15 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
         .PCW(pc_w), .Result(result), .ALUResultW(unused_alu), .WriteDataW(unused_store),
         .fault_valid(fault), .fault_pc, .fault_cause(cause), .fault_tval(tval));
 
+    // Compare the core's single PC register against a full PC delay line.
+    logic [63:0] issued_pc[4];
+    always @(posedge clk) begin
+        issued_pc[0] <= dut.rvcpu.dp.execute.e.pc;
+        for (int i = 1; i < 4; i++) issued_pc[i] <= issued_pc[i-1];
+        if (!reset && dut.rvcpu.dp.execute.fp_done && dut.rvcpu.dp.execute.fp_pc !== issued_pc[3])
+            $fatal(1, "FP completion PC mismatch, expected %h", issued_pc[3]);
+    end
+
     task automatic check_trap(input logic [31:0] instruction, input bit disable_fs, input logic [2:0] bad_frm = 0);
         int traps;
         logic [1:0] expected_fs;

@@ -1,7 +1,7 @@
 `timescale 1ns/1ns
 // Common four-cycle binary32 pipeline. The memory stage accepts one result
 // per cycle, so only input dependencies and instruction ordering stall issue.
-module fp_arith import cpu_pkg::*; (
+module fp_arith import cpu_pkg::*; #(parameter bit SEQUENTIAL_PC = 0) (
     input logic clk, reset, issue,
     input fp_op_t op,
     input logic [31:0] a, b, c,
@@ -18,7 +18,6 @@ module fp_arith import cpu_pkg::*; (
     typedef logic signed [9:0] exp_t;
     typedef struct packed {
         reg_id_t rd;
-        xword_t pc;
         funct3_t rm;
         logic nan, inf, inf_sign, invalid;
     } info_t;
@@ -31,9 +30,10 @@ module fp_arith import cpu_pkg::*; (
     } terms_t;
     typedef struct packed {
         info_t info;
-        logic p_sign, z_sign;
+        logic fixed_sign, shifted_sign;
         exp_t exponent;
-        logic [51:0] product, addend;
+        logic [47:0] fixed_sig;
+        logic [51:0] shifted_sig;
     } aligned_t;
     typedef struct packed {
         info_t info;
@@ -87,7 +87,6 @@ module fp_arith import cpu_pkg::*; (
         invalid_sum = inf_product && inf_z && p_sign != z_sign;
 
         terms_next.info.rd = rd;
-        terms_next.info.pc = pc;
         terms_next.info.rm = rm;
         terms_next.info.invalid = invalid_product || invalid_sum ||
                                   (nan_a && !a[22]) || (nan_y && !y[22]) || (nan_z && !z[22]);
@@ -107,43 +106,50 @@ module fp_arith import cpu_pkg::*; (
         terms_next.z_exp = exponent_of(z[30:23]);
     end
 
-    // Stage 2. Keep the entire product plus four low alignment bits. The
-    // addend's exponent is at least one, which also bounds tiny products.
+    // Stage 2. Only the term with the lower exponent needs alignment.
+    // Jam discarded bits into bit zero at each step of the shared shifter.
     function automatic logic [51:0] align_right(input logic [51:0] sig, input exp_t distance);
-        logic [5:0] amount;
         logic [51:0] shifted;
-        amount = distance >= 52 ? 6'd52 : distance[5:0];
-        shifted = sig >> amount;
-        shifted[0] |= |(sig << (6'd52 - amount));
-        return shifted;
+        shifted = sig;
+        for (int i = 0; i < 6; i++) begin
+            if (distance[i]) begin
+                shifted = (shifted >> (1 << i)) | 52'(|(shifted << (52 - (1 << i))));
+            end
+        end
+        return distance >= 52 ? 52'(|sig) : shifted;
     endfunction
 
     always_comb begin
-        exp_t common_exp;
-        common_exp = terms.p_exp > terms.z_exp ? terms.p_exp : terms.z_exp;
+        logic shift_product;
+        exp_t distance;
+        logic [47:0] addend, moving;
+        addend = {terms.addend, 24'b0};
+        shift_product = terms.p_exp < terms.z_exp;
+        distance = shift_product ? terms.z_exp - terms.p_exp : terms.p_exp - terms.z_exp;
+        moving = shift_product ? terms.product : addend;
         aligned_next.info = terms.info;
-        aligned_next.p_sign = terms.p_sign;
-        aligned_next.z_sign = terms.z_sign;
-        aligned_next.exponent = common_exp;
-        aligned_next.product = align_right({terms.product, 4'b0}, common_exp - terms.p_exp);
-        aligned_next.addend = align_right({terms.addend, 28'b0}, common_exp - terms.z_exp);
+        aligned_next.fixed_sign = shift_product ? terms.z_sign : terms.p_sign;
+        aligned_next.shifted_sign = shift_product ? terms.p_sign : terms.z_sign;
+        aligned_next.exponent = shift_product ? terms.z_exp : terms.p_exp;
+        aligned_next.fixed_sig = shift_product ? addend : terms.product;
+        aligned_next.shifted_sig = align_right({moving, 4'b0}, distance);
     end
 
-    // Stage 3. Compare aligned magnitudes because a subnormal operand can
-    // leave the product's high bits clear even when its exponent is larger.
+    // Stage 3. Subnormal inputs can reverse magnitude order after alignment.
+    // Subtract the smaller term by complementing it and adding the carry-in.
     always_comb begin
+        logic [51:0] fixed_sig, lhs, rhs;
+        logic subtract, swap;
+        fixed_sig = {aligned.fixed_sig, 4'b0};
+        subtract = aligned.fixed_sign != aligned.shifted_sign;
+        swap = fixed_sig < aligned.shifted_sig;
+        lhs = swap ? aligned.shifted_sig : fixed_sig;
+        rhs = swap ? fixed_sig : aligned.shifted_sig;
         sum_next.info = aligned.info;
         sum_next.exponent = aligned.exponent;
-        sum_next.sign = aligned.p_sign;
-        if (aligned.p_sign == aligned.z_sign)
-            sum_next.magnitude = {1'b0, aligned.product} + {1'b0, aligned.addend};
-        else if (aligned.product < aligned.addend) begin
-            sum_next.magnitude = {1'b0, aligned.addend} - {1'b0, aligned.product};
-            sum_next.sign = aligned.z_sign;
-        end else begin
-            sum_next.magnitude = {1'b0, aligned.product} - {1'b0, aligned.addend};
-            if (aligned.product == aligned.addend) sum_next.sign = aligned.info.rm == RDN;
-        end
+        sum_next.sign = swap ? aligned.shifted_sign : aligned.fixed_sign;
+        if (subtract && fixed_sig == aligned.shifted_sig) sum_next.sign = aligned.info.rm == RDN;
+        sum_next.magnitude = {1'b0, lhs} + ({1'b0, rhs} ^ {53{subtract}}) + 53'(subtract);
     end
 
     // Stage 4. Find the leading one with a binary search and shift at most
@@ -218,6 +224,24 @@ module fp_arith import cpu_pkg::*; (
         end
     end
 
+    if (SEQUENTIAL_PC) begin : sequential_pc
+        // The in-order core drains before any non-arithmetic instruction or
+        // redirect. While busy, issued instructions are contiguous 32-bit words.
+        // Advance on completion, never on a stall or an empty pipeline slot.
+        always_ff @(posedge clk) begin
+            if (issue && !busy) result_pc <= pc;
+            else if (done && (issue || |valid[2:0])) result_pc <= result_pc + 4;
+        end
+    end else begin : arbitrary_pc
+        xword_t pc1, pc2, pc3;
+        always_ff @(posedge clk) begin
+            if (issue) pc1 <= pc;
+            if (valid[0]) pc2 <= pc1;
+            if (valid[1]) pc3 <= pc2;
+            if (valid[2]) result_pc <= pc3;
+        end
+    end
+
     always_ff @(posedge clk) begin
         if (reset) valid <= '0;
         else valid <= {valid[2:0], issue};
@@ -225,7 +249,7 @@ module fp_arith import cpu_pkg::*; (
         if (valid[0]) aligned <= aligned_next;
         if (valid[1]) sum <= sum_next;
         if (valid[2]) begin
-            {result_rd, result_pc} <= {sum.info.rd, sum.info.pc};
+            result_rd <= sum.info.rd;
             result <= packed_result;
             flags <= exceptions;
         end

@@ -79,7 +79,7 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
     assign fp_wait = HAS_F && validE && fp_busy &&
                      (!fp_arithmetic || fp_dependency || illegal_fp || irq_pending);
     assign fp_issue = HAS_F && acceptE && !fault_now && fp_arithmetic;
-    fp_arith arithmetic (
+    fp_arith #(.SEQUENTIAL_PC(1)) arithmetic (
         .clk, .reset, .issue(fp_issue), .op(e.fp_op),
         .a(forwarded_a[31:0]), .b(forwarded_b[31:0]), .c(forwarded_c), .rm(rounding),
         .rd(e.rd), .rs1(e.rs1.index), .rs2(e.rs2.index), .rs3(e.rs3.index), .pc(e.pc),
