@@ -7,7 +7,9 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
         NAN_BITS, 64'h8000_0002_0000_6000, NAN_BITS, 37, NAN_BITS, 64'h7f80_0123, NAN_BITS,
         'h7a, 64'h2_0000_0000, NAN_BITS, 'h7a, 64'ha_0000_4000, 'h61, NAN_BITS
     };
-    localparam logic [31:0] FP_ACCESS[22] = '{
+    localparam logic [31:0] FP_ACCESS[30] = '{
+        32'hd0030353, 32'hd01303d3, 32'hd0230453, 32'hd03374d3, // FCVT.S.W/WU/L/LU
+        32'hc0007fd3, 32'hc0100fd3, 32'hc0201fd3, 32'hc0304fd3, // FCVT.W/WU/L/LU.S
         32'h282081d3, 32'h282091d3, // FMIN.S, FMAX.S
         32'ha020a1d3, 32'ha02091d3, 32'ha02081d3, 32'he0001fd3, // FEQ, FLT, FLE, FCLASS
         32'h102081d3, // FMUL.S
@@ -17,7 +19,10 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
         32'hf0040053, 32'he0000fd3, 32'h20100153, // moves and sign injection
         32'h00102ff3, 32'h00202ff3, 32'h00302ff3, 32'h0030d073 // CSR reads and write
     };
-    localparam logic [31:0] UNSUPPORTED[20] = '{
+    localparam logic [31:0] UNSUPPORTED[26] = '{
+        32'hc0400fd3, 32'hd0430353, // reserved FCVT integer format
+        32'hc2000fd3, 32'hd2030353, // double precision
+        32'hc0005fd3, 32'hd0036353, // reserved FCVT rounding
         32'h2820a1d3, 32'ha020b1d3, 32'he0002fd3, // reserved funct3
         32'h2a2081d3, 32'ha220a1d3, 32'he2001fd3, // FMIN.D, FEQ.D, FCLASS.D
         32'h0020d1d3, 32'h0020e1d3, // reserved static rounding modes
@@ -194,6 +199,54 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
             $fatal(1, "Compare reports=%d stores=%d pending=%b", reports, stores, irq.machine_software);
     endtask
 
+    task automatic check_conversions;
+        localparam logic [63:0] REPORTS[22] = '{
+            1, 2, 1, 2, 64'hffff_ffff_bf80_0000, 'h4f800000, 64'hffff_ffff_bf80_0000, 'h5f7fffff, 1,
+            64'hffff_ff00_0000_0000, 64'ha_0000_4000, 64'h8000_000a_0000_6000, '1, 17,
+            64'h7fff_ffff_ffff_ffff, 16, 15, 14, 0, 64'h8000_0000_0000_0000, 'h7fffffff, 16
+        };
+        int reports, stores, traps, stream, last_cycle;
+        reports = 0;
+        stores = 0;
+        traps = 0;
+        stream = 0;
+        last_cycle = 0;
+        reset = 1;
+        @(negedge clk);
+        $readmemh("Output/rv64f_convert.hex", dut.instrmem.instr_ram);
+        reset = 0;
+        for (int cycle = 0; cycle < 150; cycle++) begin
+            @(negedge clk);
+            if (traps == 0 && dut.rvcpu.dp.execute.e.pc == 'hc8) irq.machine_software = 1;
+            if (fault) begin
+                if (!irq.machine_software || cause !== 64'h8000_0000_0000_0003 ||
+                    fault_pc !== 'hc8 || dut.rvcpu.dp.execute.csrs.fcsr !== 8'h40)
+                    $fatal(1, "Bad conversion interrupt or premature NV at %h", fault_pc);
+                irq.machine_software = 0;
+                traps++;
+            end
+            if (store) begin
+                if (address !== (stores == 0 ? 0 : 4) || data !== (stores == 0 ? 7 : 64'h4160_0000))
+                    $fatal(1, "Bad conversion test store %h at %h", data, address);
+                stores++;
+            end
+            if ((dut.rvcpu.dp.write_gpr || dut.rvcpu.dp.write_fpr) && pc_w >= 'h18 && pc_w <= 'h34) begin
+                if (pc_w !== 24 + 4 * 64'(stream) || dut.rvcpu.dp.write_gpr !== stream[0] ||
+                    (stream != 0 && cycle != last_cycle + 1))
+                    $fatal(1, "Conversion stream bubble or incorrect writeback at %h", pc_w);
+                stream++;
+                last_cycle = cycle;
+            end
+            if (dut.rvcpu.dp.write_gpr && dut.rvcpu.dp.w.wb.rd == 31) begin
+                if (reports >= $size(REPORTS) || result !== REPORTS[reports])
+                    $fatal(1, "FCVT PC %h: got %h, expected %h", pc_w, result, REPORTS[reports]);
+                reports++;
+            end
+        end
+        if (reports != $size(REPORTS) || stores != 2 || traps != 1 || stream != 8)
+            $fatal(1, "FCVT reports=%d stores=%d traps=%d stream=%d", reports, stores, traps, stream);
+    endtask
+
     task automatic check_arithmetic(input bit fused);
         localparam logic [63:0] REPORTS[11] = '{
             'h3f800001, 'h61, 64'h8000_000a_0000_6000, 'h15, 0, 'h7f7fffff, 'h7fc00000,
@@ -316,10 +369,13 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
                 check_trap(32'h0020f1d3, 0, 3'(mode)); // FADD.S
                 check_trap(32'h1020f1d3, 0, 3'(mode)); // FMUL.S
                 check_trap(32'h0020f1c3, 0, 3'(mode)); // FMADD.S
+                check_trap(32'hc0007fd3, 0, 3'(mode)); // FCVT.W.S
+                check_trap(32'hd03374d3, 0, 3'(mode)); // FCVT.S.LU
             end
             check_retry();
             check_program();
             check_compare();
+            check_conversions();
             check_arithmetic(0);
             check_arithmetic(1);
             check_stream(0, 0);

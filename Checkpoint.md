@@ -69,10 +69,14 @@ Project roadmap and milestone tracker for **Rudra_RISCV** (a 5-stage pipelined 6
   - Use forwarded operands in execute and route results to the FP or integer register file.
   - Check all ten classes, signed zeros, NaNs, accrued NV with an x0 destination and interrupt retry.
 
+- [x] **Pipelined RV64F integer conversions**
+  - Share the alignment shifter, adder and normalizer for all eight FCVT instructions.
+  - Check rounding, clipping, WU sign extension, register bank dependencies and eight consecutive conversion writebacks.
+
 ---
 
 ## Upcoming
 
 - [ ] **Complete RV64F single-precision arithmetic**
-  - Add all eight W/WU/L/LU conversions, FDIV.S and FSQRT.S.
+  - Add FDIV.S and FSQRT.S.
   - Verify rounding, accrued flags, corner cases, hazards, reset, interrupt delivery and throughput against the [release criteria](Docs/RV64F.md#mandatory-milestones).

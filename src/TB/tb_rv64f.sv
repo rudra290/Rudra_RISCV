@@ -19,7 +19,7 @@ module tb_rv64f;
         if (!$value$plusargs("report=%s", path)) path = "results.txt";
         report = $fopen(path, "w");
         if (report == 0) $fatal(1, "Could not open %s", path);
-        $fdisplay(report, "RV64F: %0d arithmetic and %0d comparison/classification vectors, FP state, transfers, hazards, traps and retry passed", count, compare_count);
+        $fdisplay(report, "RV64F: %0d arithmetic/conversion and %0d comparison/classification vectors, FP state, transfers, hazards, traps and retry passed", count, compare_count);
         $fclose(report);
         $finish;
     end

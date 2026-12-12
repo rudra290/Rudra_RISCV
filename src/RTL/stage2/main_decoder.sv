@@ -72,6 +72,11 @@ module main_decoder import cpu_pkg::*; #(parameter bit HAS_F = 1'b1) (
                             ctrl.fp_op = FP_COMPARE;
                             ctrl.reg_write = 1;
                         end
+                        7'h60: if (rs2 <= 3) begin
+                            ctrl.fp_op = FP_TO_INT;
+                            ctrl.reg_write = 1;
+                        end
+                        7'h68: if (rs2 <= 3) ctrl.fp_op = FP_FROM_INT;
                         7'h70: if (rs2 == 0 && funct3 <= 1) begin
                             ctrl.fp_op = funct3 == 0 ? FP_TO_X : FP_CLASS;
                             ctrl.reg_write = 1;

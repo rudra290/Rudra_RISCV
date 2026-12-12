@@ -10,7 +10,7 @@ QUIET = 1 << 22
 NAN = INF | QUIET
 RNE, RTZ, RDN, RUP, RMM = range(5)
 NV, OF, UF, NX = 16, 4, 2, 1
-ADD, SUB, MUL, MADD, MSUB, NMSUB, NMADD = range(7)
+ADD, SUB, MUL, MADD, MSUB, NMSUB, NMADD, TO_INT, FROM_INT = range(9)
 
 
 def units(bits: int) -> int:
@@ -82,6 +82,32 @@ def arithmetic(a: int, b: int, c: int, op: int, rm: int) -> tuple[int, int]:
     return pack(total, rm)
 
 
+def convert(bits: int, fmt: int, op: int, rm: int) -> tuple[int, int]:
+    """Use exact integers to model FCVT for W, WU, L and LU in rs2 order."""
+    width = 64 if fmt & 2 else 32
+    unsigned = fmt & 1
+    mask = (1 << width) - 1
+    if op == FROM_INT:
+        value = bits & mask
+        if not unsigned and value >> (width - 1):
+            value -= 1 << width
+        return pack(value << 298, rm) if value else (0, 0)
+
+    low = 0 if unsigned else -(1 << (width - 1))
+    high = mask if unsigned else (1 << (width - 1)) - 1
+    if (bits & (SIGN - 1)) >= INF:
+        result, flags = (low if bits == SIGN | INF else high), NV
+    else:
+        magnitude, inexact = round_at(abs(units(bits)), 149, bits & SIGN, rm)
+        rounded = -magnitude if bits & SIGN else magnitude
+        result = min(high, max(low, rounded))
+        flags = NV if result != rounded else NX if inexact else 0
+    # RV64 sign-extends even an unsigned 32-bit result.
+    if width == 32 and result >= SIGN:
+        result -= 1 << 32
+    return result & ((1 << 64) - 1), flags
+
+
 def write_vectors(path: Path, random_count: int = 8192) -> int:
     edges = [0, SIGN, 1, SIGN | 1, 0x007FFFFF, 0x00800000, 0x33800000,
              0x3F7FFFFF, 0x3F800000, 0x3F800001, 0x7F7FFFFF,
@@ -100,7 +126,10 @@ def write_vectors(path: Path, random_count: int = 8192) -> int:
     with path.open("w") as stream:
         def emit(a: int, b: int, c: int, op: int, rm: int) -> None:
             nonlocal count
-            result, flags = arithmetic(a, b, c, op, rm)
+            if op in (TO_INT, FROM_INT):
+                result, flags = convert(a, b, op, rm)
+            else:
+                result, flags = arithmetic(a, b, c, op, rm)
             print(f"{a:08x} {b:08x} {c:08x} {op} {rm} {result:08x} {flags:02x}", file=stream)
             count += 1
 
@@ -111,4 +140,19 @@ def write_vectors(path: Path, random_count: int = 8192) -> int:
         for _ in range(random_count):
             emit(rng.getrandbits(32), rng.getrandbits(32), rng.getrandbits(32),
                  rng.randrange(7), rng.randrange(5))
+
+        # Neighbors of half-integers and the four clipping thresholds.
+        floats = edges + [sign | (base + delta)
+                          for sign, base, delta in product((0, SIGN), (0x3F000000, 0x3FC00000,
+                              0x4F000000, 0x4F800000, 0x5F000000, 0x5F800000), (-1, 0, 1))]
+        integers = [((1 << bit) + delta) & ((1 << 64) - 1)
+                    for bit, delta in product((0, 24, 31, 32, 51, 52, 63, 64), (-1, 0, 1, 3))]
+        for fmt, rm in product(range(4), range(5)):
+            for bits in floats:
+                emit(bits, fmt, 0, TO_INT, rm)
+            for value in integers:
+                emit(value, fmt, 0, FROM_INT, rm)
+        for _ in range(random_count):
+            op = rng.choice((TO_INT, FROM_INT))
+            emit(rng.getrandbits(32 if op == TO_INT else 64), rng.randrange(4), 0, op, rng.randrange(5))
     return count

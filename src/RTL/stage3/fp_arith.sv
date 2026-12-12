@@ -4,20 +4,22 @@
 module fp_arith import cpu_pkg::*; #(parameter bit SEQUENTIAL_PC = 0) (
     input logic clk, reset, issue,
     input fp_op_t op,
-    input logic [31:0] a, b, c,
+    input xword_t a,
+    input logic [31:0] b, c,
     input funct3_t rm,
     input reg_id_t rd, rs1, rs2, rs3,
     input xword_t pc,
     output logic busy, dependency, done,
-    output reg_id_t result_rd,
+    output reg_tag_t result_rd,
     output xword_t result_pc,
-    output logic [31:0] result,
+    output xword_t result,
     output logic [4:0] flags
 );
     localparam funct3_t RNE = 0, RTZ = 1, RDN = 2, RUP = 3, RMM = 4;
     typedef logic signed [9:0] exp_t;
     typedef struct packed {
-        reg_id_t rd;
+        reg_tag_t rd;
+        logic from_int, word_fmt, unsigned_fmt;
         funct3_t rm;
         logic nan, inf, inf_sign, invalid;
     } info_t;
@@ -33,13 +35,14 @@ module fp_arith import cpu_pkg::*; #(parameter bit SEQUENTIAL_PC = 0) (
         logic fixed_sign, shifted_sign;
         exp_t exponent;
         logic [47:0] fixed_sig;
-        logic [51:0] shifted_sig;
+        logic [65:0] shifted_sig;
     } aligned_t;
     typedef struct packed {
         info_t info;
         logic sign;
         exp_t exponent;
-        logic [52:0] magnitude;
+        xword_t magnitude;
+        logic int_inexact;
     } sum_t;
 
     terms_t terms, terms_next;
@@ -49,8 +52,11 @@ module fp_arith import cpu_pkg::*; #(parameter bit SEQUENTIAL_PC = 0) (
     assign busy = |valid;
     assign done = valid[3];
 
-    function automatic logic reads(input reg_id_t dest);
-        return rs1 == dest || rs2 == dest || (fp_fused(op) && rs3 == dest);
+    function automatic logic reads(input reg_tag_t dest);
+        // Conversions use rs2 as a format selector. Only x0 is hardwired.
+        if (op == FP_FROM_INT) return !dest.fp && dest.index != 0 && rs1 == dest.index;
+        return dest.fp && (rs1 == dest.index || (op != FP_TO_INT && rs2 == dest.index) ||
+                           (fp_fused(op) && rs3 == dest.index));
     endfunction
     assign dependency = (valid[0] && reads(terms.info.rd)) ||
                         (valid[1] && reads(aligned.info.rd)) ||
@@ -68,7 +74,8 @@ module fp_arith import cpu_pkg::*; #(parameter bit SEQUENTIAL_PC = 0) (
         logic [31:0] y, z;
         logic nan_a, nan_y, nan_z, inf_a, inf_y, inf_z, inf_product;
         logic [23:0] sig_a, sig_y;
-        logic invalid_product, invalid_sum;
+        logic invalid_product, invalid_sum, negative;
+        xword_t integer_bits;
         simple_add = op inside {FP_ADD, FP_SUB};
         y = simple_add ? 32'h3f800000 : b;
         p_sign = a[31] ^ y[31] ^ (op inside {FP_NMSUB, FP_NMADD});
@@ -86,7 +93,10 @@ module fp_arith import cpu_pkg::*; #(parameter bit SEQUENTIAL_PC = 0) (
         inf_product = (inf_a || inf_y) && !nan_a && !nan_y && !invalid_product;
         invalid_sum = inf_product && inf_z && p_sign != z_sign;
 
-        terms_next.info.rd = rd;
+        terms_next.info.rd = {op != FP_TO_INT, rd};
+        terms_next.info.from_int = op == FP_FROM_INT;
+        terms_next.info.word_fmt = !rs2[1];
+        terms_next.info.unsigned_fmt = rs2[0];
         terms_next.info.rm = rm;
         terms_next.info.invalid = invalid_product || invalid_sum ||
                                   (nan_a && !a[22]) || (nan_y && !y[22]) || (nan_z && !z[22]);
@@ -104,52 +114,100 @@ module fp_arith import cpu_pkg::*; #(parameter bit SEQUENTIAL_PC = 0) (
         terms_next.p_exp = (sig_a == 0 || sig_y == 0) ? 10'sd1 :
                            exponent_of(a[30:23]) + exponent_of(y[30:23]) - 10'sd126;
         terms_next.z_exp = exponent_of(z[30:23]);
+
+        // Reuse the product and addend registers for the conversion operand.
+        negative = !rs2[0] && (rs2[1] ? a[63] : a[31]);
+        integer_bits = rs2[1] ? a : {{32{negative}}, a[31:0]};
+        if (op == FP_FROM_INT) begin
+            {terms_next.product, terms_next.addend} = {integer_bits, 8'b0};
+            terms_next.p_sign = negative;
+            terms_next.info.nan = 0;
+            terms_next.info.inf = 0;
+        end else if (op == FP_TO_INT) begin
+            // All NaNs clip toward the positive endpoint, regardless of sign.
+            terms_next.p_sign = a[31] && !nan_a;
+            terms_next.product = {sig_a, 24'b0};
+            terms_next.p_exp = exponent_of(a[30:23]);
+            terms_next.info.invalid = a[30:23] > 190; // magnitude >= 2^64 or nonfinite
+        end
     end
 
-    // Stage 2. Only the term with the lower exponent needs alignment.
-    // Jam discarded bits into bit zero at each step of the shared shifter.
-    function automatic logic [51:0] align_right(input logic [51:0] sig, input exp_t distance);
-        logic [51:0] shifted;
+    // Stage 2. A single shifter aligns the smaller term or places a
+    // binary32 significand above two rounding bits for conversion to integer.
+    function automatic logic [65:0] align_right(input logic [65:0] sig, input exp_t distance);
+        logic [65:0] shifted;
         shifted = sig;
-        for (int i = 0; i < 6; i++) begin
-            if (distance[i]) begin
-                shifted = (shifted >> (1 << i)) | 52'(|(shifted << (52 - (1 << i))));
-            end
+        for (int i = 0; i < 7; i++) begin
+            if (distance[i])
+                shifted = (shifted >> (1 << i)) | 66'(|(shifted << (66 - (1 << i))));
         end
-        return distance >= 52 ? 52'(|sig) : shifted;
+        return distance >= 66 ? 66'(|sig) : shifted;
     endfunction
 
     always_comb begin
         logic shift_product;
         exp_t distance;
-        logic [47:0] addend, moving;
+        logic [47:0] addend;
+        logic [65:0] moving;
         addend = {terms.addend, 24'b0};
         shift_product = terms.p_exp < terms.z_exp;
         distance = shift_product ? terms.z_exp - terms.p_exp : terms.p_exp - terms.z_exp;
-        moving = shift_product ? terms.product : addend;
+        moving = {14'b0, shift_product ? terms.product : addend, 4'b0};
         aligned_next.info = terms.info;
         aligned_next.fixed_sign = shift_product ? terms.z_sign : terms.p_sign;
         aligned_next.shifted_sign = shift_product ? terms.p_sign : terms.z_sign;
         aligned_next.exponent = shift_product ? terms.z_exp : terms.p_exp;
         aligned_next.fixed_sig = shift_product ? addend : terms.product;
-        aligned_next.shifted_sig = align_right({moving, 4'b0}, distance);
+        if (!terms.info.rd.fp) begin
+            // Biased exponent 190 places the hidden bit at integer bit 63.
+            moving = {terms.product, 18'b0};
+            distance = 10'sd190 - terms.p_exp;
+        end
+        aligned_next.shifted_sig = align_right(moving, distance);
+        if (terms.info.from_int)
+            aligned_next.shifted_sig = {terms.product, terms.addend[23:8], 2'b0};
+        if (terms.info.from_int || !terms.info.rd.fp) aligned_next.fixed_sign = terms.p_sign;
     end
 
-    // Stage 3. Subnormal inputs can reverse magnitude order after alignment.
-    // Subtract the smaller term by complementing it and adding the carry-in.
+    function automatic logic round_up(input funct3_t mode, input logic sign, lsb, guard, tail);
+        case (mode)
+            RNE: return guard && (tail || lsb);
+            RDN: return sign && (guard || tail);
+            RUP: return !sign && (guard || tail);
+            RMM: return guard;
+            default: return 0; // RTZ
+        endcase
+    endfunction
+
+    // Stage 3. Share the adder between magnitude arithmetic, integer
+    // absolute value and rounding a signed conversion result.
     always_comb begin
-        logic [51:0] fixed_sig, lhs, rhs;
-        logic subtract, swap;
+        logic [51:0] fixed_sig, shifted_sig;
+        xword_t lhs, rhs;
+        logic invert, carry_in, swap;
         fixed_sig = {aligned.fixed_sig, 4'b0};
-        subtract = aligned.fixed_sign != aligned.shifted_sign;
-        swap = fixed_sig < aligned.shifted_sig;
-        lhs = swap ? aligned.shifted_sig : fixed_sig;
-        rhs = swap ? fixed_sig : aligned.shifted_sig;
+        shifted_sig = aligned.shifted_sig[51:0];
+        invert = aligned.fixed_sign != aligned.shifted_sign;
+        carry_in = invert;
+        swap = fixed_sig < shifted_sig;
+        lhs = {12'b0, swap ? shifted_sig : fixed_sig};
+        rhs = {12'b0, swap ? fixed_sig : shifted_sig};
         sum_next.info = aligned.info;
         sum_next.exponent = aligned.exponent;
         sum_next.sign = swap ? aligned.shifted_sign : aligned.fixed_sign;
-        if (subtract && fixed_sig == aligned.shifted_sig) sum_next.sign = aligned.info.rm == RDN;
-        sum_next.magnitude = {1'b0, lhs} + ({1'b0, rhs} ^ {53{subtract}}) + 53'(subtract);
+        if (invert && fixed_sig == shifted_sig) sum_next.sign = aligned.info.rm == RDN;
+        sum_next.int_inexact = |aligned.shifted_sig[1:0];
+        if (aligned.info.from_int || !aligned.info.rd.fp) begin
+            lhs = '0;
+            rhs = aligned.shifted_sig[65:2];
+            sum_next.sign = aligned.fixed_sign;
+            invert = aligned.fixed_sign;
+            // For negative values -(trunc + inc) = ~trunc + !inc.
+            // FROM_INT has zero guard and sticky, so this gives abs(input).
+            carry_in = invert ^ round_up(aligned.info.rm, invert, rhs[0],
+                                         aligned.shifted_sig[1], aligned.shifted_sig[0]);
+        end
+        sum_next.magnitude = lhs + (rhs ^ {64{invert}}) + 64'(carry_in);
     end
 
     // Stage 4. Find the leading one with a binary search and shift at most
@@ -168,17 +226,27 @@ module fp_arith import cpu_pkg::*; #(parameter bit SEQUENTIAL_PC = 0) (
         return count;
     endfunction
 
-    function automatic logic round_up(input funct3_t mode, input logic sign, lsb, guard, tail);
-        case (mode)
-            RNE: return guard && (tail || lsb);
-            RDN: return sign && (guard || tail);
-            RUP: return !sign && (guard || tail);
-            RMM: return guard;
-            default: return 0; // RTZ
-        endcase
+    // Clip after rounding. Signed zero and negative fractions rounded to zero
+    // are valid for unsigned destinations. WU also sign-extends bit 31 on RV64.
+    function automatic logic [64:0] to_integer(input xword_t value, input logic negative,
+                                               too_large, word_fmt, unsigned_fmt);
+        logic invalid;
+        xword_t limit, clipped;
+        invalid = too_large;
+        if (unsigned_fmt) begin
+            invalid |= (negative && value != 0) || (word_fmt && |value[63:32]);
+            limit = negative ? '0 : '1;
+        end else begin
+            invalid |= value != 0 && (value[63] != negative ||
+                       (word_fmt && value[63:31] != {33{negative}}));
+            limit = word_fmt ? {32'b0, negative, {31{!negative}}} : {negative, {63{!negative}}};
+        end
+        clipped = invalid ? limit : value;
+        return {invalid, word_fmt ? xword_t'($signed(clipped[31:0])) : clipped};
     endfunction
 
-    logic [31:0] packed_result;
+    xword_t packed_result;
+    logic [31:0] float_result;
     logic [4:0] exceptions;
     always_comb begin
         logic [5:0] leading, amount;
@@ -186,15 +254,27 @@ module fp_arith import cpu_pkg::*; #(parameter bit SEQUENTIAL_PC = 0) (
         logic [26:0] sig;
         logic inexact, increment, to_inf, tiny;
         logic [24:0] rounded;
-        exp_t exponent;
-        leading = leading_zeros(sum.magnitude[51:0]);
-        amount = sum.exponent <= exp_t'(leading) ? 6'(sum.exponent - 1'b1) : leading;
-        if (sum.magnitude[52]) begin
+        exp_t exponent, base_exp;
+        logic [51:0] magnitude;
+        // Fold wide integer magnitudes into the existing normalizer. If the
+        // top 12 bits are clear, preserve the low 52 bits exactly.
+        magnitude = sum.magnitude[51:0];
+        base_exp = sum.exponent;
+        if (sum.info.from_int) begin
+            base_exp = 10'sd178; // bit 51 has biased exponent 127 + 51
+            if (|sum.magnitude[63:52]) begin
+                magnitude = {sum.magnitude[63:13], |sum.magnitude[12:0]};
+                base_exp = 10'sd190;
+            end
+        end
+        leading = leading_zeros(magnitude);
+        amount = base_exp <= exp_t'(leading) ? 6'(base_exp - 1'b1) : leading;
+        if (!sum.info.from_int && sum.magnitude[52]) begin
             shifted = {sum.magnitude[52:2], |sum.magnitude[1:0]};
             exponent = sum.exponent + 10'sd1;
         end else begin
-            shifted = sum.magnitude[51:0] << amount;
-            exponent = sum.exponent - exp_t'(amount);
+            shifted = magnitude << amount;
+            exponent = base_exp - exp_t'(amount);
         end
         sig = {shifted[51:26], |shifted[25:0]};
         inexact = |sig[2:0];
@@ -208,19 +288,26 @@ module fp_arith import cpu_pkg::*; #(parameter bit SEQUENTIAL_PC = 0) (
                  !(sum.info.rm == RUP && sum.sign);
         exceptions = '0;
         if (sum.info.nan) begin
-            packed_result = 32'h7fc00000;
+            float_result = 32'h7fc00000;
             exceptions[4] = sum.info.invalid;
         end else if (sum.info.inf) begin
-            packed_result = {sum.info.inf_sign, 31'h7f800000};
+            float_result = {sum.info.inf_sign, 31'h7f800000};
         end else if (sum.magnitude == 0) begin
-            packed_result = {sum.sign, 31'b0};
+            float_result = {sum.sign, 31'b0};
         end else if (exponent >= 255) begin
-            packed_result = {sum.sign, to_inf ? 31'h7f800000 : 31'h7f7fffff};
+            float_result = {sum.sign, to_inf ? 31'h7f800000 : 31'h7f7fffff};
             exceptions = 5'b00101; // OF and NX
         end else begin
-            packed_result = {sum.sign, |rounded[24:23] ? exponent[7:0] : 8'd0, rounded[22:0]};
+            float_result = {sum.sign, |rounded[24:23] ? exponent[7:0] : 8'd0, rounded[22:0]};
             exceptions[1] = tiny && inexact;
             exceptions[0] = inexact;
+        end
+        packed_result = xword_t'(float_result);
+        if (!sum.info.rd.fp) begin
+            exceptions = '0;
+            {exceptions[4], packed_result} = to_integer(sum.magnitude, sum.sign, sum.info.invalid,
+                                                        sum.info.word_fmt, sum.info.unsigned_fmt);
+            exceptions[0] = sum.int_inexact && !exceptions[4];
         end
     end
 

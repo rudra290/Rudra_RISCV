@@ -39,6 +39,8 @@ For an integer-only implementation, set `HAS_F=0` on [pl_riscv_cpu](../src/RTL/p
 | FMUL.S | Multiply two binary32 operands. The sign of a zero product is the XOR of the operand signs. |
 | FMADD.S, FMSUB.S | Compute a × b + c or a × b − c with one final rounding. |
 | FNMSUB.S, FNMADD.S | Compute −(a × b) + c or −(a × b) − c with one final rounding. |
+| FCVT.W.S, FCVT.WU.S, FCVT.L.S, FCVT.LU.S | Round binary32 to a signed or unsigned integer. Both W and WU sign-extend the final 32 bits into the integer register. |
+| FCVT.S.W, FCVT.S.WU, FCVT.S.L, FCVT.S.LU | Read the low 32 bits or all 64 bits of an integer register with the selected signedness. Round once to binary32. |
 | FMIN.S, FMAX.S | Order −0 below +0. Return the number for one NaN or canonical NaN for two. A signaling NaN raises NV even when the result is numeric. |
 | FEQ.S, FLT.S, FLE.S | Write 0 or 1 to an integer register. Signed zeros compare equal. Any NaN returns 0. FEQ raises NV for signaling NaNs only. FLT and FLE raise NV for either kind. |
 | FCLASS.S | Write a one-hot mask to an integer register. Bits 0–9 denote −∞, negative normal, negative subnormal, −0, +0, positive subnormal, positive normal, +∞, signaling NaN and quiet NaN. Flags are unchanged. |
@@ -47,14 +49,20 @@ The [CSR bank](../src/RTL/stage3/csr_unit.sv#L69-L78) exposes `fflags` (0x001), 
 
 Static rounding modes 0–4 select RNE, RTZ, RDN, RUP and RMM. Encoding 7 reads `frm` in execute. This core traps on static modes 5–6 and dynamic modes resolving to 5–7. An invalid operation such as infinity minus infinity produces canonical NaN and NV without a trap. Zero times infinity sets NV even when a fused operation has a quiet NaN addend. [RISC-V F v2.2](https://docs.riscv.org/reference/isa/v20260120/unpriv/f-st-ext.html)
 
+All eight conversions accept static or dynamic rounding. A rounded integer outside the destination range clips to the nearest endpoint and sets NV. Any NaN selects the positive endpoint. Inexact conversions set NX only when NV is clear. For example, rounding −0.5 toward zero to an unsigned word gives 0 and NX. Rounding down gives 0 and NV. Exact conversions to an integer register preserve FS. [RISC-V conversion rules](https://docs.riscv.org/reference/isa/v20240411/unpriv/f-st-ext.html)
+
 ## Pipeline and ordering
 
 The [arithmetic unit](../src/RTL/stage3/fp_arith.sv) carries a valid bit, destination and resolved rounding mode through four registered steps.
 
 1. Classify operands, select signs and compute the full 24 × 24-bit significand product. Addition uses a multiplier of 1. Plain multiplication uses a zero addend with the product's sign.
-2. Shift only the term with the smaller exponent through a shared 52-bit right shifter. The fixed term needs 48 register bits. Each shift folds discarded bits into the sticky bit.
-3. Order magnitudes after alignment to account for subnormal operands. One 53-bit adder handles addition and both subtraction orders.
+2. Shift only the term with the smaller exponent through the low 52 bits of a shared 66-bit right shifter. The fixed term needs 48 register bits. Each shift folds discarded bits into the sticky bit.
+3. Order magnitudes after alignment to account for subnormal operands. One 64-bit adder handles addition and both subtraction orders.
 4. Normalize the 53-bit sum, round once, handle special results and register the value and exception flags.
+
+Conversions use the same four stages. The first stage stores the source in the product and addend registers. For conversion to integer, the shifter places the significand above guard and sticky bits. The adder applies the sign and rounding increment together, then the final stage checks the range. In the other direction, the adder takes the absolute value. The final stage folds wide magnitudes into the 52-bit normalizer with sticky information and uses the binary32 rounder.
+
+The destination tag includes the register bank. A conversion reads only `rs1`. The `rs2` field selects W, WU, L or LU and creates no register dependency.
 
 For example, the exact product of 1 + 2⁻²³ and 1 − 2⁻²³ is 1 − 2⁻⁴⁶. Subtracting 1 with `FMSUB.S` gives −2⁻⁴⁶ with no flags. Separate `FMUL.S` and `FSUB.S` instructions round the product to 1 in round-to-nearest-even mode, yielding zero and NX. The [fused assembly test](../Output/rv64f_fma.s) checks both results.
 
@@ -68,23 +76,25 @@ The [memory FIFO](../src/RTL/stage4/memory_stage.sv#L15-L17) always accepts one 
 
 ## Verification and area
 
-Run `uv run sim RV64F` after setup. The runner generates temporary vectors with a [Python integer reference](../script/fp_vectors.py) that computes exact products and sums in units of 2⁻²⁹⁸. The [unit bench](../src/TB/fp_arith_checks.sv) checks result bits, all five flags, PC, destination and four-cycle latency across 8,100 directed cases and 8,192 seeded random cases.
+Run `uv run sim RV64F` after setup. The runner generates temporary vectors with a [Python integer reference](../script/fp_vectors.py) that computes exact products and sums in units of 2⁻²⁹⁸. The [unit bench](../src/TB/fp_arith_checks.sv) checks result bits, all five flags, PC, destination and four-cycle latency across 16,292 arithmetic vectors and 9,852 conversion vectors. The conversion set includes 1,660 directed cases and 8,192 seeded random cases.
 
 The [comparison bench](../src/TB/fp_compare_checks.sv) checks 20 classification masks and all 400 ordered pairs for each of five binary operations. Expected results use the table order and class masks. The [comparison program](../Output/rv64f_compare.s) checks forwarding, sticky flags, Clean and Dirty transitions, a discarded integer result and an interrupted FLT.S.
 
-The [core tests](../src/TB/rv64f_checks.sv) cover both builds, 93 illegal-access cases, third-source dependencies, consecutive writes to one destination, flag ordering, reset and interrupt retry. Both an add-only stream and a mixed stream of all seven arithmetic operations produced 32 consecutive writebacks. Four more runs interrupt the mixed stream after one, two, three and four issues.
+The [core tests](../src/TB/rv64f_checks.sv) cover both builds, 127 illegal-access cases, third-source dependencies, consecutive writes to one destination, flag ordering, reset and interrupt retry. Both an add-only stream and a mixed stream of all seven arithmetic operations produced 32 consecutive writebacks. Four more runs interrupt the mixed stream after one, two, three and four issues.
 
-The [transfer](../Output/rv64f_test.s), [add/subtract](../Output/rv64f_add.s), [multiply/fused](../Output/rv64f_fma.s) and [comparison](../Output/rv64f_compare.s) programs use checked-in hex images. Regenerate them with the README assembly steps using `rv64f_test`, `rv64f_add`, `rv64f_fma` or `rv64f_compare`, `-march=rv64if_zicsr` and `-mabi=lp64f`.
+The [conversion program](../Output/rv64f_convert.s) writes back all eight conversions in eight consecutive cycles, alternating FP and integer destinations. It also checks dependent loads, arithmetic, dynamic rounding, status updates and an interrupt between conversions.
+
+The [transfer](../Output/rv64f_test.s), [add/subtract](../Output/rv64f_add.s), [multiply/fused](../Output/rv64f_fma.s), [comparison](../Output/rv64f_compare.s) and [conversion](../Output/rv64f_convert.s) programs use checked-in hex images. Regenerate them with the README assembly steps using `rv64f_test`, `rv64f_add`, `rv64f_fma`, `rv64f_compare` or `rv64f_convert`, `-march=rv64if_zicsr` and `-mabi=lp64f`.
 
 | Full wrapper, Sky130A HD typical corner | Register cells | Total cells | Mapped area (µm²) |
 |---|---:|---:|---:|
-| `uv run synth --without-f` | 6,375 | 39,117 | 350,297 |
-| `uv run synth` | 7,872 | 50,416 | 458,818 |
+| `uv run synth --without-f` | 6,375 | 38,834 | 349,998 |
+| Before conversions, optimized | 7,872 | 50,416 | 458,818 |
+| `uv run synth` | 7,943 | 52,476 | 469,240 |
 
-Sharing alignment, addition and PC tracking saves 196 register cells and 7,057 µm² (1.5% of the full wrapper) against the comparison milestone (465,874 µm²). These pre-layout estimates use the same instruction ROM. The cycle counts come from simulation. Clock frequency remains unverified.
+Sharing alignment, addition and PC tracking saves 196 register cells and 7,057 µm² (1.5% of the full wrapper) against the comparison milestone (465,874 µm²). The eight conversions add 10,422 µm² (2.3%) to that optimized wrapper. These pre-layout estimates use the same instruction ROM. The cycle counts come from simulation. Clock frequency remains unverified.
 
 ## Mandatory milestones
 
-1. Implement all eight signed and unsigned W/L conversions in both directions. Check saturation, rounding and sign extension of 32-bit integer results.
-2. Start division and square root as serialized operations. Keep unsupported encodings on the illegal-instruction path.
-3. Before claiming complete RV64F support, verify every result and flag against an independent reference. Recheck stalls, reset and precise interrupts across mixed operation types. Measure clock timing and area for both builds.
+1. Start division and square root as serialized operations. Keep unsupported encodings on the illegal-instruction path.
+2. Before claiming complete RV64F support, verify every result and flag against an independent reference. Recheck stalls, reset and precise interrupts across mixed operation types. Measure clock timing and area for both builds.

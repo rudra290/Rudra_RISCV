@@ -47,9 +47,9 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
     logic irq_pending;
     logic [3:0] irq_code;
     logic fp_busy, fp_dependency, fp_done, fp_issue, fp_arithmetic, normal_issue;
-    logic [31:0] fp_result;
+    xword_t fp_result;
     logic [4:0] fp_flags;
-    reg_id_t fp_rd;
+    reg_tag_t fp_rd;
     xword_t fp_pc;
     funct3_t frm, rounding;
     logic muldiv_request, muldiv_done;
@@ -81,8 +81,8 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
     assign fp_issue = HAS_F && acceptE && !fault_now && fp_arithmetic;
     fp_arith #(.SEQUENTIAL_PC(1)) arithmetic (
         .clk, .reset, .issue(fp_issue), .op(e.fp_op),
-        .a(forwarded_a[31:0]), .b(forwarded_b[31:0]), .c(forwarded_c), .rm(rounding),
-        .rd(e.rd), .rs1(e.rs1.index), .rs2(e.rs2.index), .rs3(e.rs3.index), .pc(e.pc),
+        .a(forwarded_a), .b(forwarded_b[31:0]), .c(forwarded_c), .rm(rounding),
+        .rd(e.rd), .rs1(e.rs1.index), .rs2(e.raw_instr[24:20]), .rs3(e.rs3.index), .pc(e.pc),
         .busy(fp_busy), .dependency(fp_dependency), .done(fp_done),
         .result_rd(fp_rd), .result_pc(fp_pc), .result(fp_result), .flags(fp_flags));
 
@@ -95,7 +95,9 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
 
     // A comparison can set NV even with rd=x0. Suppress all effects on a
     // trap or stall, and give older arithmetic results their own commit cycle.
-    assign fp_state_write = HAS_F && (fp_done || (normal_issue && (e.fp_write || compare_invalid)));
+    // Exact conversions into GPRs leave the floating-point context clean.
+    assign fp_state_write = HAS_F && ((fp_done && (fp_rd.fp || |fp_flags)) ||
+                                      (normal_issue && (e.fp_write || compare_invalid)));
     assign commit_flags = fp_done ? fp_flags : {compare_invalid, 4'b0};
     csr_unit #(.HART_ID(HART_ID), .HAS_F(HAS_F)) csrs (
         .fp_enabled, .frm, .fp_write(fp_state_write), .fp_flags(commit_flags),
@@ -164,10 +166,11 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
     always_comb begin
         if (HAS_F && fp_done) begin
             memory_data = '0;
-            memory_data.wb.fp_write = 1;
-            memory_data.wb.rd = fp_rd;
+            memory_data.wb.fp_write = fp_rd.fp;
+            memory_data.wb.reg_write = !fp_rd.fp && fp_rd.index != 0;
+            memory_data.wb.rd = fp_rd.index;
             memory_data.wb.pc = fp_pc;
-            memory_data.wb.alu = xword_t'(fp_result);
+            memory_data.wb.alu = fp_result;
         end else memory_data = '{wb: '{reg_write: e.reg_write, fp_write: e.fp_write,
                                  result_src: e.result_src, rd: e.rd, alu: execute_result,
                                  store_data: store_data, pc4: e.pc4, pc: e.pc,

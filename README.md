@@ -61,9 +61,9 @@ li      t0, 0x6000
 csrc    mstatus, t0       # Off, retains FP contents
 ```
 
-The four-stage pipeline accepts one independent arithmetic instruction per cycle across `FADD.S`, `FSUB.S`, `FMUL.S`, `FMADD.S`, `FMSUB.S`, `FNMSUB.S` and `FNMADD.S`. Fused operations preserve the entire product and round once.
+The four-stage pipeline accepts one independent arithmetic instruction per cycle across `FADD.S`, `FSUB.S`, `FMUL.S`, `FMADD.S`, `FMSUB.S`, `FNMSUB.S` and `FNMADD.S`. Fused operations preserve the entire product and round once. All eight conversions between binary32 and signed or unsigned 32-bit and 64-bit integers share the same pipeline.
 
-`FMIN.S`, `FMAX.S`, `FEQ.S`, `FLT.S`, `FLE.S` and `FCLASS.S` use the single-cycle execute path. The core also supports `FLW`, `FSW`, `FMV.W.X`, `FMV.X.W`, `FSGNJ.S`, `FSGNJN.S` and `FSGNJX.S`. Unsupported operations and FP accesses while Off trap with cause 2. Integer conversions, division and square root remain unsupported. See the [pipeline, verification results and roadmap](Docs/RV64F.md).
+`FMIN.S`, `FMAX.S`, `FEQ.S`, `FLT.S`, `FLE.S` and `FCLASS.S` use the single-cycle execute path. The core also supports `FLW`, `FSW`, `FMV.W.X`, `FMV.X.W`, `FSGNJ.S`, `FSGNJN.S` and `FSGNJX.S`. Unsupported operations and FP accesses while Off trap with cause 2. `FDIV.S` and `FSQRT.S` remain unsupported. See the [pipeline, verification results and roadmap](Docs/RV64F.md).
 
 Use `uv run sim RV64F` to test both hardware configurations. Set `HAS_F=0` on `pl_riscv_cpu` or `riscv_cpu` only for an integer-only build.
 
@@ -109,7 +109,7 @@ Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C, partial RV64F and Zic
 | `uv run sim RV64I` | I only (53 integer execution checks) |
 | `uv run sim RV64M` | 34 multiply/divide writeback checks, multiply stall limits, plus reset and interrupt retry during a dependent load/divide/store sequence |
 | `uv run sim RV64C` | Mixed 16/32-bit execution, compressed loads, stores, control flow and trap returns |
-| `uv run sim RV64F` | Runtime FP enable, transfers, sign injection, 16,292 arithmetic vectors, 2,020 min/max, comparison and classification checks, throughput, hazards, traps and retry |
+| `uv run sim RV64F` | Runtime FP enable, transfers, sign injection, 16,292 arithmetic vectors, 9,852 conversion vectors, 2,020 min/max, comparison and classification checks, throughput, hazards, traps and retry |
 | `uv run sim RV64IM` | I and M |
 | `uv run sim RV64Zicsr` | CSR bank permissions, register fields, pipeline ordering and precise fault reporting |
 | `uv run sim MODES` | M/S/U transitions, privilege checks, trap returns, interrupt priority and delegation |
