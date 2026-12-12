@@ -3,7 +3,7 @@ import subprocess
 import sys
 import tempfile
 
-from script.fp_vectors import write_vectors
+from script.fp_vectors import write_divsqrt_vectors, write_vectors
 from script.tools import SIMULATION_TOOLS, missing_tools
 
 
@@ -33,6 +33,9 @@ def run_bench(top: str, build: Path, waveform: Path) -> tuple[int, str]:
         vectors = build / "arithmetic.txt"
         count = write_vectors(vectors)
         args.extend([f"+vectors={vectors}", f"+count={count}"])
+        iterative = build / "divsqrt.txt"
+        iterative_count = write_divsqrt_vectors(iterative)
+        args.extend([f"+iterative={iterative}", f"+iterative_count={iterative_count}"])
     simulation = subprocess.run(
         args,
         cwd=ROOT,

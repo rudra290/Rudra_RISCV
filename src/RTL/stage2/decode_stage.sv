@@ -16,7 +16,7 @@ module decode_stage import cpu_pkg::*; #(parameter bit HAS_F = 1'b1) (
     xword_t rd1, rd2, imm, unused_rd3;
     reg_id_t rs1, rs2, rs3;
     logic [31:0] fp_a, fp_b, fp_c;
-    logic word_op, csr_access, fp_rs1, fp_rs2, fp_rs3, binary_fp;
+    logic word_op, csr_access, fp_rs1, fp_rs2, fp_rs3, arithmetic;
 
     // Flush takes priority when a redirect coincides with a decode stall.
     fifo #(.T(fetch_t), .DEPTH(1)) fetch_decode (
@@ -27,11 +27,13 @@ module decode_stage import cpu_pkg::*; #(parameter bit HAS_F = 1'b1) (
     assign word_op = decoded.r.opcode inside {OP_W, OP_IMM_W};
     // Immediate and CSR address fields do not create GPR dependencies.
     assign csr_access = ctrl.csr_op != CSR_NONE;
-    assign binary_fp = fp_computes(ctrl.fp_op) && !(ctrl.fp_op inside {FP_TO_INT, FP_FROM_INT});
+    assign arithmetic = fp_computes(ctrl.fp_op);
     assign fp_rs3 = fp_fused(ctrl.fp_op);
     assign rs3 = fp_rs3 ? decoded.raw[31:27] : 5'd0;
-    assign fp_rs1 = ctrl.fp_op inside {FP_TO_X, FP_SIGN, FP_MINMAX, FP_COMPARE, FP_CLASS, FP_TO_INT} || binary_fp;
-    assign fp_rs2 = ctrl.fp_op inside {FP_STORE, FP_SIGN, FP_MINMAX, FP_COMPARE} || binary_fp;
+    assign fp_rs1 = ctrl.fp_op inside {FP_TO_X, FP_SIGN, FP_MINMAX, FP_COMPARE, FP_CLASS} ||
+                    (arithmetic && ctrl.fp_op != FP_FROM_INT);
+    assign fp_rs2 = ctrl.fp_op inside {FP_STORE, FP_SIGN, FP_MINMAX, FP_COMPARE} ||
+                    (arithmetic && !(ctrl.fp_op inside {FP_TO_INT, FP_FROM_INT, FP_SQRT}));
     assign rs1 = csr_access && decoded.r.funct3[2] ? 5'd0 : decoded.r.rs1;
     assign rs2 = csr_access || (ctrl.fp_op != FP_NONE && !fp_rs2) ? 5'd0 : decoded.r.rs2;
     reg_file rf (.clk, .wr_en(RegWriteW && !RdW.fp), .word_read(word_op),
@@ -49,7 +51,8 @@ module decode_stage import cpu_pkg::*; #(parameter bit HAS_F = 1'b1) (
 
     assign execute_data = '{csr_op: ctrl.csr_op, muldiv: ctrl.muldiv, raw_instr: decoded.raw,
                             fp_op: ctrl.fp_op,
-                            fp_write: ctrl.fp_op inside {FP_LOAD, FP_FROM_X, FP_SIGN, FP_MINMAX, FP_FROM_INT} || binary_fp,
+                            fp_write: ctrl.fp_op inside {FP_LOAD, FP_FROM_X, FP_SIGN, FP_MINMAX} ||
+                                      (arithmetic && ctrl.fp_op != FP_TO_INT),
                             reg_write: ctrl.reg_write && (!csr_access || decoded.r.rd != 0),
                             mem_write: ctrl.mem_write, jump: ctrl.jump,
                             jalr: ctrl.jalr, branch_en: ctrl.branch_en, alu_src: ctrl.alu_src,

@@ -55,7 +55,7 @@ Project roadmap and milestone tracker for **Rudra_RISCV** (a 5-stage pipelined 6
 - [x] **Optional RV64F state and data transfers**
   - Default-on hardware with runtime FS Off at reset, shared `mstatus.FS` / `sstatus.FS`, SD, `fcsr` aliases and 32 × 32-bit FP registers.
   - FLW, FSW, FMV.W.X, FMV.X.W and all three single-precision sign-injection forms use bank-aware forwarding and load-use checks.
-  - Run `uv run sim RV64F` for both builds. See the [manager review and pipeline plan](Docs/RV64F.md).
+  - Run `uv run sim RV64F` for both builds. See the [implementation and verification notes](Docs/RV64F.md).
 
 - [x] **Pipelined FADD.S and FSUB.S**
   - Four stages handle all five rounding modes, dynamic rounding, accrued exceptions and special values.
@@ -73,10 +73,7 @@ Project roadmap and milestone tracker for **Rudra_RISCV** (a 5-stage pipelined 6
   - Share the alignment shifter, adder and normalizer for all eight FCVT instructions.
   - Check rounding, clipping, WU sign extension, register bank dependencies and eight consecutive conversion writebacks.
 
----
-
-## Upcoming
-
-- [ ] **Complete RV64F single-precision arithmetic**
-  - Add FDIV.S and FSQRT.S.
-  - Verify rounding, accrued flags, corner cases, hazards, reset, interrupt delivery and throughput against the [release criteria](Docs/RV64F.md#mandatory-milestones).
+- [x] **Complete RV64F single-precision arithmetic**
+  - FDIV.S and FSQRT.S share an iterative unit and feed the existing pipeline for rounding and writeback.
+  - All 30 instructions respect runtime FS control. Misaligned FLW and FSW trap before modifying architectural state.
+  - Verified both builds, all rounding modes, flags, mixed dependencies, interrupts and reset. See the [SoftFloat cross-check and pre-layout timing results](Docs/RV64F.md#verification).

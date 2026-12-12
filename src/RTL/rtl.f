@@ -17,6 +17,7 @@ stage2/compressed_decoder.sv
 stage2/decode_stage.sv
 stage3/alu.sv
 stage3/muldiv_unit.sv
+stage3/fp_divsqrt.sv
 stage3/fp_arith.sv
 stage3/fp_compare.sv
 stage3/branching_unit.sv

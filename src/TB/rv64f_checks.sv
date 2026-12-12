@@ -7,7 +7,9 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
         NAN_BITS, 64'h8000_0002_0000_6000, NAN_BITS, 37, NAN_BITS, 64'h7f80_0123, NAN_BITS,
         'h7a, 64'h2_0000_0000, NAN_BITS, 'h7a, 64'ha_0000_4000, 'h61, NAN_BITS
     };
-    localparam logic [31:0] FP_ACCESS[30] = '{
+    localparam logic [31:0] FP_ACCESS[34] = '{
+        32'h181071d3, 32'h580172d3, // FDIV.S, FSQRT.S
+        32'h20101153, 32'h20102153, // FSGNJN.S, FSGNJX.S
         32'hd0030353, 32'hd01303d3, 32'hd0230453, 32'hd03374d3, // FCVT.S.W/WU/L/LU
         32'hc0007fd3, 32'hc0100fd3, 32'hc0201fd3, 32'hc0304fd3, // FCVT.W/WU/L/LU.S
         32'h282081d3, 32'h282091d3, // FMIN.S, FMAX.S
@@ -19,7 +21,9 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
         32'hf0040053, 32'he0000fd3, 32'h20100153, // moves and sign injection
         32'h00102ff3, 32'h00202ff3, 32'h00302ff3, 32'h0030d073 // CSR reads and write
     };
-    localparam logic [31:0] UNSUPPORTED[26] = '{
+    localparam logic [31:0] UNSUPPORTED[33] = '{
+        32'h181051d3, 32'h181061d3, 32'h580152d3, 32'h580162d3, // reserved rounding
+        32'h1a1071d3, 32'h5a0172d3, 32'h581172d3, // FDIV.D, FSQRT.D, nonzero sqrt rs2
         32'hc0400fd3, 32'hd0430353, // reserved FCVT integer format
         32'hc2000fd3, 32'hd2030353, // double precision
         32'hc0005fd3, 32'hd0036353, // reserved FCVT rounding
@@ -53,7 +57,9 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
             $fatal(1, "FP completion PC mismatch, expected %h", issued_pc[3]);
     end
 
-    task automatic check_trap(input logic [31:0] instruction, input bit disable_fs, input logic [2:0] bad_frm = 0);
+    task automatic check_trap(input logic [31:0] instruction, input bit disable_fs,
+                              input logic [2:0] bad_frm = 0, input logic [63:0] expected_cause = 2,
+                              input logic [63:0] bad_address = 0);
         int traps;
         logic [1:0] expected_fs;
         expected_fs = HAS_F && !disable_fs ? 2'd1 : 2'd0;
@@ -73,14 +79,16 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
             @(negedge clk);
             if (fault) begin
                 traps++;
-                if (fault_pc !== 12 || cause !== 2 || tval !== 64'(instruction))
+                if (fault_pc !== 12 || cause !== expected_cause ||
+                    tval !== (expected_cause == 2 ? 64'(instruction) : bad_address))
                     $fatal(1, "HAS_F=%d: bad trap pc=%h cause=%h tval=%h", HAS_F, fault_pc, cause, tval);
                 if (dut.rvcpu.dp.execute.csrs.status[14:13] !== expected_fs ||
                     dut.rvcpu.dp.execute.csrs.fcsr !== {bad_frm, 5'd0})
                     $fatal(1, "Unexpected FP state after trap on %h", instruction);
             end
-            if (store || dut.rvcpu.dp.write_fpr || (dut.rvcpu.dp.write_gpr && pc_w == 12))
-                $fatal(1, "Side effect after illegal instruction %h", instruction);
+            if (store || dut.rvcpu.dp.write_fpr || (dut.rvcpu.dp.write_gpr && pc_w == 12) ||
+                dut.rvcpu.dp.execute.iterative_request || dut.rvcpu.dp.execute.fp_issue)
+                $fatal(1, "Side effect after faulting instruction %h", instruction);
         end
         if (traps != 1) $fatal(1, "HAS_F=%d: expected one trap on %h, got %d", HAS_F, instruction, traps);
     endtask
@@ -247,6 +255,81 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
             $fatal(1, "FCVT reports=%d stores=%d traps=%d stream=%d", reports, stores, traps, stream);
     endtask
 
+    task automatic check_divsqrt;
+        localparam logic [63:0] DIV_PC = 'h3c, SQRT_PC = 'h54;
+        localparam logic [63:0] REPORTS[22] = '{
+            'h3eaaaaab, 'h3f800000, 1, 'h3fb504f4, 1, // dynamic round up
+            2, 'h3f000000, 0, // dependent add, divide, sqrt, conversion and load
+            'h7f800000, 8, 0, 'h7fc00000, 16, // DZ versus NV
+            64'hffff_ffff_8000_0000, 'h7fc00000, 16, // sqrt(-0) and sqrt(-0.5)
+            0, 'h7f7fffff, 7, 64'h2_0000_0000, 'h1a3504f3, 'h61
+        };
+        int reports, stores, traps, retries, elapsed;
+        logic [63:0] target;
+        reset = 1;
+        @(negedge clk);
+        $readmemh("Output/rv64f_divsqrt.hex", dut.instrmem.instr_ram);
+        // Cancel each kind of operation during its recurrence, then reboot.
+        for (int test = 0; test < 2; test++) begin
+            target = test == 0 ? DIV_PC : SQRT_PC;
+            reset = 0;
+            repeat (100) begin
+                @(negedge clk);
+                if (dut.rvcpu.dp.execute.iterative_request && dut.rvcpu.dp.execute.e.pc == target) break;
+            end
+            repeat (10) @(negedge clk);
+            if (!dut.rvcpu.dp.execute.iterative_request || dut.rvcpu.dp.execute.e.pc !== target)
+                $fatal(1, "Did not reach iterative reset target %h", target);
+            reset = 1;
+            @(negedge clk);
+            if (dut.rvcpu.dp.execute.iterative_ready || dut.rvcpu.dp.execute.fp_busy ||
+                dut.rvcpu.dp.execute.csrs.fcsr !== 0 || dut.rvcpu.dp.execute.csrs.fp_enabled)
+                $fatal(1, "Reset failed to cancel divide/sqrt");
+        end
+
+        reports = 0;
+        stores = 0;
+        traps = 0;
+        retries = 0;
+        elapsed = 0;
+        reset = 0;
+        repeat (650) begin
+            @(negedge clk);
+            target = traps == 0 ? DIV_PC : SQRT_PC;
+            // Interrupt division midway and square root on its ready cycle.
+            if (traps < 2 && dut.rvcpu.dp.execute.iterative_request && dut.rvcpu.dp.execute.e.pc == target) begin
+                elapsed++;
+                if (traps == 0 ? elapsed == 12 : dut.rvcpu.dp.execute.iterative_ready)
+                    irq.machine_software = 1;
+            end
+            if (fault) begin
+                if (!irq.machine_software || fault_pc !== target || cause !== 64'h8000_0000_0000_0003 ||
+                    dut.rvcpu.dp.execute.csrs.status[14:13] !== 2'd2 ||
+                    dut.rvcpu.dp.execute.csrs.fcsr !== 8'h60)
+                    $fatal(1, "Premature divide/sqrt effects or incorrect trap at %h", fault_pc);
+                irq.machine_software = 0;
+                traps++;
+            end
+            if (dut.rvcpu.dp.write_fpr && (pc_w == DIV_PC || pc_w == SQRT_PC)) begin
+                if (traps != retries + 1 || pc_w !== (retries == 0 ? DIV_PC : SQRT_PC))
+                    $fatal(1, "Unexpected iterative write at %h", pc_w);
+                retries++;
+            end
+            if (store) begin
+                if (address !== 0 || data !== 64'h40000000)
+                    $fatal(1, "Incorrect square root store %h at %h", data, address);
+                stores++;
+            end
+            if (dut.rvcpu.dp.write_gpr && dut.rvcpu.dp.w.wb.rd == 31) begin
+                if (reports >= $size(REPORTS) || result !== REPORTS[reports])
+                    $fatal(1, "Divide/sqrt PC %h: got %h, expected %h", pc_w, result, REPORTS[reports]);
+                reports++;
+            end
+        end
+        if (reports != $size(REPORTS) || stores != 1 || traps != 2 || retries != 2)
+            $fatal(1, "Divide/sqrt reports=%d stores=%d traps=%d retries=%d", reports, stores, traps, retries);
+    endtask
+
     task automatic check_arithmetic(input bit fused);
         localparam logic [63:0] REPORTS[11] = '{
             'h3f800001, 'h61, 64'h8000_000a_0000_6000, 'h15, 0, 'h7f7fffff, 'h7fc00000,
@@ -364,18 +447,31 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
     initial begin
         foreach (FP_ACCESS[i]) check_trap(FP_ACCESS[i], HAS_F);
         foreach (UNSUPPORTED[i]) check_trap(UNSUPPORTED[i], 0);
+        // Disabled or absent hardware must trap as illegal before checking alignment.
+        check_trap(32'hfff2a007, HAS_F); // flw f0,-1(x5)
+        check_trap(32'hfe02afa7, HAS_F); // fsw f0,-1(x5)
         if (HAS_F) begin
+            // x5 holds the FS enable mask (0x2000) and doubles as the base.
+            for (int offset = 1; offset <= 3; offset++) begin
+                check_trap(32'h0002a007 | (offset << 20), 0, 0, 4, 8192 + 64'(offset));
+                check_trap(32'h0002a027 | (offset << 7), 0, 0, 6, 8192 + 64'(offset));
+            end
+            check_trap(32'hfff2a007, 0, 0, 4, 8191);
+            check_trap(32'hfe02afa7, 0, 0, 6, 8191);
             for (int mode = 5; mode <= 7; mode++) begin
                 check_trap(32'h0020f1d3, 0, 3'(mode)); // FADD.S
                 check_trap(32'h1020f1d3, 0, 3'(mode)); // FMUL.S
                 check_trap(32'h0020f1c3, 0, 3'(mode)); // FMADD.S
                 check_trap(32'hc0007fd3, 0, 3'(mode)); // FCVT.W.S
                 check_trap(32'hd03374d3, 0, 3'(mode)); // FCVT.S.LU
+                check_trap(32'h181071d3, 0, 3'(mode)); // FDIV.S
+                check_trap(32'h580172d3, 0, 3'(mode)); // FSQRT.S
             end
             check_retry();
             check_program();
             check_compare();
             check_conversions();
+            check_divsqrt();
             check_arithmetic(0);
             check_arithmetic(1);
             check_stream(0, 0);

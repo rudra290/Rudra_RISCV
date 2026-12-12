@@ -22,7 +22,7 @@ The RV64M extension adds all 13 multiply, divide and remainder instructions. The
 | --- | --- | --- |
 | [stage1](src/RTL/stage1/) | Fetch | Hold the PC and read instruction memory. |
 | [stage2](src/RTL/stage2/) | Decode | Decode instructions, read operands, and extend immediates. |
-| [stage3](src/RTL/stage3/) | Execute | Compute ALU results and evaluate branches. |
+| [stage3](src/RTL/stage3/) | Execute | Execute integer and floating-point operations, branches and CSR accesses. |
 | [stage4](src/RTL/stage4/) | Memory | Read and write the local data RAM. |
 | [stage5](src/RTL/stage5/) | Writeback | Select the value returned to the register file. |
 
@@ -43,11 +43,11 @@ The standalone FIFO also supports deeper queues and simultaneous dequeue/enqueue
 
 The RV64 core resets in M and executes in M, S or U after trap returns. Its 21 machine and supervisor CSR addresses implement Zicsr, delegated status and interrupt views, Bare-only satp and a parameterized mhartid. ECALL, EBREAK and illegal SYSTEM accesses update the destination trap CSRs and redirect to mtvec or stvec. MRET and SRET restore privilege and interrupt enables. WFI resumes immediately in M/S, and SFENCE.VMA completes with Bare addressing. Both trap in U. [Register map and trap behavior](Docs/CSR.md)
 
-Connect the core or wrapper's `irq` port to synchronous machine software/timer/external and supervisor timer/external levels. Tie unused lines low. M-mode software can also set supervisor pending bits in mip. On trap entry, `fault_valid` pulses for one cycle with the saved PC, cause and trap value. This milestone covers privileged/SYSTEM exceptions. Memory uses the existing Bare model.
+Connect the core or wrapper's `irq` port to synchronous machine software/timer/external and supervisor timer/external levels. Tie unused lines low. M-mode software can also set supervisor pending bits in mip. On trap entry, `fault_valid` pulses for one cycle with the saved PC, cause and trap value. Memory uses the existing Bare model. Misaligned FP word loads and stores trap with the faulting address.
 
-## Runtime floating-point enable (partial RV64F)
+## RV64F single precision and runtime enable
 
-Both CPU tops include the FP hardware by default. Reset sets `mstatus.FS` to Off. Enable access in M-mode with the following instructions. S-mode can use `sstatus` instead. U-mode inherits the setting.
+Both CPU tops implement the 30 RV64F instructions by default. Reset sets `mstatus.FS` to Off. Enable access in M-mode with the following instructions. S-mode can use `sstatus` instead. U-mode inherits the setting.
 
 ```asm
 li      t0, 0x2000
@@ -63,7 +63,9 @@ csrc    mstatus, t0       # Off, retains FP contents
 
 The four-stage pipeline accepts one independent arithmetic instruction per cycle across `FADD.S`, `FSUB.S`, `FMUL.S`, `FMADD.S`, `FMSUB.S`, `FNMSUB.S` and `FNMADD.S`. Fused operations preserve the entire product and round once. All eight conversions between binary32 and signed or unsigned 32-bit and 64-bit integers share the same pipeline.
 
-`FMIN.S`, `FMAX.S`, `FEQ.S`, `FLT.S`, `FLE.S` and `FCLASS.S` use the single-cycle execute path. The core also supports `FLW`, `FSW`, `FMV.W.X`, `FMV.X.W`, `FSGNJ.S`, `FSGNJN.S` and `FSGNJX.S`. Unsupported operations and FP accesses while Off trap with cause 2. `FDIV.S` and `FSQRT.S` remain unsupported. See the [pipeline, verification results and roadmap](Docs/RV64F.md).
+`FMIN.S`, `FMAX.S`, `FEQ.S`, `FLT.S`, `FLE.S` and `FCLASS.S` use the single-cycle execute path. The core also supports `FLW`, `FSW`, `FMV.W.X`, `FMV.X.W`, `FSGNJ.S`, `FSGNJN.S` and `FSGNJX.S`. Unsupported FP encodings and FP accesses while Off trap with cause 2.
+
+`FDIV.S` and `FSQRT.S` share a radix-2 unit. They stall execute for 28 cycles for normal finite inputs, then use the common four-stage pipeline. Subnormal inputs can take up to 23 extra cycles. Special cases take a short path. See [RV64F implementation, tests and timing](Docs/RV64F.md).
 
 Use `uv run sim RV64F` to test both hardware configurations. Set `HAS_F=0` on `pl_riscv_cpu` or `riscv_cpu` only for an integer-only build.
 
@@ -102,14 +104,14 @@ Setup syncs the Python environment from `uv.lock`, including Volare. If the Sky1
 
 Setup uses `apt-get` or `dnf` to install missing simulation tools when available. On other systems, provide Verilator 5 or later, GNU Make, and a C++ compiler with C++20 coroutine support on `PATH` before running setup. Use a distribution package or the [Verilator installation guide](https://verilator.org/guide/latest/install.html) if your package manager provides an older version.
 
-Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C, partial RV64F and Zicsr have runnable ISA benches. `FIFO` runs the standalone FIFO checks.
+Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C, RV64F and Zicsr have runnable ISA benches. `FIFO` runs the standalone FIFO checks.
 
 | Command | Testbenches |
 | --- | --- |
 | `uv run sim RV64I` | I only (53 integer execution checks) |
 | `uv run sim RV64M` | 34 multiply/divide writeback checks, multiply stall limits, plus reset and interrupt retry during a dependent load/divide/store sequence |
 | `uv run sim RV64C` | Mixed 16/32-bit execution, compressed loads, stores, control flow and trap returns |
-| `uv run sim RV64F` | Runtime FP enable, transfers, sign injection, 16,292 arithmetic vectors, 9,852 conversion vectors, 2,020 min/max, comparison and classification checks, throughput, hazards, traps and retry |
+| `uv run sim RV64F` | Runtime FP enable, transfers, sign injection, 33,000 arithmetic and conversion vectors including divide and square root, 2,020 comparison and classification checks, throughput, hazards, traps and retry |
 | `uv run sim RV64IM` | I and M |
 | `uv run sim RV64Zicsr` | CSR bank permissions, register fields, pipeline ordering and precise fault reporting |
 | `uv run sim MODES` | M/S/U transitions, privilege checks, trap returns, interrupt priority and delegation |

@@ -52,15 +52,19 @@ package cpu_pkg;
     typedef enum logic [4:0] {
         FP_NONE, FP_UNSUPPORTED, FP_LOAD, FP_STORE, FP_TO_X, FP_FROM_X, FP_SIGN,
         FP_ADD, FP_SUB, FP_MUL, FP_MADD, FP_MSUB, FP_NMSUB, FP_NMADD,
-        FP_MINMAX, FP_COMPARE, FP_CLASS, FP_TO_INT, FP_FROM_INT
+        FP_MINMAX, FP_COMPARE, FP_CLASS, FP_TO_INT, FP_FROM_INT, FP_DIV, FP_SQRT
     } fp_op_t;
 
     function automatic logic fp_fused(input fp_op_t op);
         return op inside {FP_MADD, FP_MSUB, FP_NMSUB, FP_NMADD};
     endfunction
 
+    function automatic logic fp_iterative(input fp_op_t op);
+        return op inside {FP_DIV, FP_SQRT};
+    endfunction
+
     function automatic logic fp_computes(input fp_op_t op);
-        return op inside {FP_ADD, FP_SUB, FP_MUL, FP_TO_INT, FP_FROM_INT} || fp_fused(op);
+        return op inside {FP_ADD, FP_SUB, FP_MUL, FP_TO_INT, FP_FROM_INT} || fp_fused(op) || fp_iterative(op);
     endfunction
 
     typedef union packed {

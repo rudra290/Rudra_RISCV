@@ -2,7 +2,8 @@
 // Common four-cycle binary32 pipeline. The memory stage accepts one result
 // per cycle, so only input dependencies and instruction ordering stall issue.
 module fp_arith import cpu_pkg::*; #(parameter bit SEQUENTIAL_PC = 0) (
-    input logic clk, reset, issue,
+    input logic clk, reset, issue, iterative_request,
+    output logic iterative_ready,
     input fp_op_t op,
     input xword_t a,
     input logic [31:0] b, c,
@@ -21,7 +22,7 @@ module fp_arith import cpu_pkg::*; #(parameter bit SEQUENTIAL_PC = 0) (
         reg_tag_t rd;
         logic from_int, word_fmt, unsigned_fmt;
         funct3_t rm;
-        logic nan, inf, inf_sign, invalid;
+        logic nan, inf, inf_sign, invalid, divide_zero;
     } info_t;
     typedef struct packed {
         info_t info;
@@ -55,13 +56,22 @@ module fp_arith import cpu_pkg::*; #(parameter bit SEQUENTIAL_PC = 0) (
     function automatic logic reads(input reg_tag_t dest);
         // Conversions use rs2 as a format selector. Only x0 is hardwired.
         if (op == FP_FROM_INT) return !dest.fp && dest.index != 0 && rs1 == dest.index;
-        return dest.fp && (rs1 == dest.index || (op != FP_TO_INT && rs2 == dest.index) ||
+        return dest.fp && (rs1 == dest.index || (!(op inside {FP_TO_INT, FP_SQRT}) && rs2 == dest.index) ||
                            (fp_fused(op) && rs3 == dest.index));
     endfunction
     assign dependency = (valid[0] && reads(terms.info.rd)) ||
                         (valid[1] && reads(aligned.info.rd)) ||
                         (valid[2] && reads(sum.info.rd)) ||
                         (valid[3] && reads(result_rd));
+
+    logic iter_sign, iter_nan, iter_inf, iter_invalid, iter_divide_zero;
+    exp_t iter_exponent;
+    logic [26:0] iter_sig;
+    fp_divsqrt iterative (
+        .clk, .reset, .request(iterative_request), .accept(issue), .sqrt_op(op == FP_SQRT),
+        .a(a[31:0]), .b, .ready(iterative_ready), .sign(iter_sign), .nan(iter_nan),
+        .inf(iter_inf), .invalid(iter_invalid), .divide_zero(iter_divide_zero),
+        .exponent(iter_exponent), .significand(iter_sig));
 
     // Stage 1. Express addition as a * 1 + b. For plain multiplication the
     // synthetic zero addend has the product's sign to preserve signed zero.
@@ -98,6 +108,7 @@ module fp_arith import cpu_pkg::*; #(parameter bit SEQUENTIAL_PC = 0) (
         terms_next.info.word_fmt = !rs2[1];
         terms_next.info.unsigned_fmt = rs2[0];
         terms_next.info.rm = rm;
+        terms_next.info.divide_zero = 0;
         terms_next.info.invalid = invalid_product || invalid_sum ||
                                   (nan_a && !a[22]) || (nan_y && !y[22]) || (nan_z && !z[22]);
         terms_next.info.nan = nan_a || nan_y || nan_z || terms_next.info.invalid;
@@ -118,7 +129,21 @@ module fp_arith import cpu_pkg::*; #(parameter bit SEQUENTIAL_PC = 0) (
         // Reuse the product and addend registers for the conversion operand.
         negative = !rs2[0] && (rs2[1] ? a[63] : a[31]);
         integer_bits = rs2[1] ? a : {{32{negative}}, a[31:0]};
-        if (op == FP_FROM_INT) begin
+        if (fp_iterative(op)) begin
+            // Inject an unrounded term plus same-sign zero. Alignment at
+            // exponent one handles gradual underflow before the single round.
+            terms_next.product = {iter_sig, 21'b0};
+            terms_next.p_exp = iter_exponent;
+            terms_next.p_sign = iter_sign;
+            terms_next.addend = '0;
+            terms_next.z_exp = 10'sd1;
+            terms_next.z_sign = iter_sign;
+            terms_next.info.nan = iter_nan;
+            terms_next.info.inf = iter_inf;
+            terms_next.info.inf_sign = iter_sign;
+            terms_next.info.invalid = iter_invalid;
+            terms_next.info.divide_zero = iter_divide_zero;
+        end else if (op == FP_FROM_INT) begin
             {terms_next.product, terms_next.addend} = {integer_bits, 8'b0};
             terms_next.p_sign = negative;
             terms_next.info.nan = 0;
@@ -292,6 +317,7 @@ module fp_arith import cpu_pkg::*; #(parameter bit SEQUENTIAL_PC = 0) (
             exceptions[4] = sum.info.invalid;
         end else if (sum.info.inf) begin
             float_result = {sum.info.inf_sign, 31'h7f800000};
+            exceptions[3] = sum.info.divide_zero;
         end else if (sum.magnitude == 0) begin
             float_result = {sum.sign, 31'b0};
         end else if (exponent >= 255) begin

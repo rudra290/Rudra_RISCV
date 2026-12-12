@@ -5,7 +5,8 @@ module fp_arith_checks import cpu_pkg::*; (input bit clk, output bit done, outpu
     localparam fp_op_t OPS[9] = '{FP_ADD, FP_SUB, FP_MUL, FP_MADD, FP_MSUB, FP_NMSUB, FP_NMADD,
                                   FP_TO_INT, FP_FROM_INT};
     logic [3:0] operation;
-    logic reset, issue, ready;
+    logic reset, issue, ready, iterative_request, iterative_ready, sqrt_op;
+    fp_op_t op;
     logic [31:0] b, c;
     xword_t a, result;
     logic [2:0] rm;
@@ -14,7 +15,8 @@ module fp_arith_checks import cpu_pkg::*; (input bit clk, output bit done, outpu
     logic [63:0] pc;
     logic unused_busy, unused_dependency;
     int issued;
-    fp_arith dut (.clk, .reset, .issue, .op(OPS[operation]), .a, .b, .c, .rm,
+    assign op = iterative_request ? (sqrt_op ? FP_SQRT : FP_DIV) : OPS[operation];
+    fp_arith dut (.clk, .reset, .issue, .iterative_request, .iterative_ready, .op, .a, .b, .c, .rm,
                 .rd(issued[4:0]), .rs1('0), .rs2(b[4:0]), .rs3('0), .pc(64'(issued)),
                 .busy(unused_busy), .dependency(unused_dependency),
                 .done(ready), .result_rd(rd), .result_pc(pc), .result, .flags);
@@ -28,6 +30,7 @@ module fp_arith_checks import cpu_pkg::*; (input bit clk, output bit done, outpu
         logic [4:0] exceptions;
         reset = 1;
         issue = 0;
+        iterative_request = 0;
         if (!$value$plusargs("vectors=%s", path) || !$value$plusargs("count=%d", total) || total <= 0)
             $fatal(1, "Use uv run sim RV64F to supply the reference vectors");
         file = $fopen(path, "r");
@@ -59,6 +62,39 @@ module fp_arith_checks import cpu_pkg::*; (input bit clk, output bit done, outpu
         end
         if (ready || count != total) $fatal(1, "Incorrect result count %0d", count);
         $fclose(file);
+
+        if (!$value$plusargs("iterative=%s", path) ||
+            !$value$plusargs("iterative_count=%d", total) || total <= 0)
+            $fatal(1, "Missing divide/square-root reference vectors");
+        file = $fopen(path, "r");
+        if (file == 0) $fatal(1, "Cannot open %s", path);
+        for (issued = 0; issued < total; issued++) begin
+            if ($fscanf(file, "%h %h %h %h %h %h", a, b, sqrt_op, rm, value, exceptions) != 6)
+                $fatal(1, "Truncated iterative vector file at %0d", issued);
+            iterative_request = 1;
+            // Capture, up to 23 subnormal shifts, setup, 26 result bits.
+            repeat (51) begin
+                @(negedge clk);
+                if (ready) $fatal(1, "Unexpected result before issue");
+                if (iterative_ready) break;
+            end
+            if (!iterative_ready) $fatal(1, "Iterative timeout at %0d", issued);
+            issue = 1;
+            repeat (4) begin
+                if (ready) $fatal(1, "Early iterative completion");
+                @(negedge clk);
+                issue = 0;
+                iterative_request = 0;
+            end
+            if (!ready || !rd.fp || rd.index !== issued[4:0] || pc !== 64'(issued) ||
+                {result, flags} !== {value, exceptions})
+                $fatal(1, "sqrt=%b a=%h b=%h rm=%d got %h/%h expected %h/%h",
+                       sqrt_op, a, b, rm, result, flags, value, exceptions);
+            count++;
+        end
+        $fclose(file);
+        @(negedge clk);
+        if (ready || iterative_ready) $fatal(1, "Duplicate iterative completion");
         done = 1;
     end
 endmodule

@@ -4,6 +4,8 @@ module branching_unit import cpu_pkg::*; (
     input logic [31:0] raw_instr,
     input funct3_t funct3,
     input xword_t pc, imm,
+    input fp_op_t fp_op,
+    input xword_t data_addr,
     input logic branch_en, jump, jalr,
     input logic acceptE, zero, signed_less, unsigned_less,
     input privilege_mode_t privilege,
@@ -41,6 +43,11 @@ module branching_unit import cpu_pkg::*; (
                 trap_value = '0;
             end else if (illegal_instr || raw_instr[1:0] != 2'b11) begin
                 mode_action = MODE_TRAP;
+            end else if ((fp_op inside {FP_LOAD, FP_STORE}) && data_addr[1:0] != 0) begin
+                // The word RAM cannot service a transfer spanning two words.
+                mode_action = MODE_TRAP;
+                cause = fp_op == FP_LOAD ? 64'd4 : 64'd6;
+                trap_value = data_addr;
             end else if (raw_instr[6:0] == SYSTEM && funct3 == 0) begin
                 case (raw_instr)
                     32'h00000073: begin // ECALL

@@ -68,7 +68,7 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
                           ((e.csr_op inside {CSR_SET, CSR_CLEAR}) && e.raw_instr[19:15] != 0);
 
     // Check FS in execute so an immediately preceding status write is visible.
-    logic fp_enabled, illegal_fp;
+    logic fp_enabled, illegal_fp, iterative_request, iterative_ready, drain_fp;
     assign fp_arithmetic = fp_computes(e.fp_op);
     assign rounding = e.funct3 == 3'b111 ? frm : e.funct3;
     assign illegal_fp = e.fp_op == FP_UNSUPPORTED || (e.fp_op != FP_NONE && !fp_enabled) ||
@@ -76,11 +76,16 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
 
     // Independent arithmetic operations can overlap. Drain before switching classes,
     // taking a trap or reading a destination that has yet to reach M bypass.
-    assign fp_wait = HAS_F && validE && fp_busy &&
-                     (!fp_arithmetic || fp_dependency || illegal_fp || irq_pending);
+    // Division and square root start only after older results drain. They
+    // remain unissued until ready, so a trap can discard and retry them.
+    assign drain_fp = HAS_F && validE && fp_busy &&
+                      (!fp_arithmetic || fp_iterative(e.fp_op) || fp_dependency || illegal_fp || irq_pending);
+    assign iterative_request = HAS_F && validE && fp_iterative(e.fp_op) && !fp_busy &&
+                               !illegal_fp && !irq_pending && !reset;
+    assign fp_wait = drain_fp || (iterative_request && !iterative_ready);
     assign fp_issue = HAS_F && acceptE && !fault_now && fp_arithmetic;
     fp_arith #(.SEQUENTIAL_PC(1)) arithmetic (
-        .clk, .reset, .issue(fp_issue), .op(e.fp_op),
+        .clk, .reset, .issue(fp_issue), .iterative_request, .iterative_ready, .op(e.fp_op),
         .a(forwarded_a), .b(forwarded_b[31:0]), .c(forwarded_c), .rm(rounding),
         .rd(e.rd), .rs1(e.rs1.index), .rs2(e.raw_instr[24:20]), .rs3(e.rs3.index), .pc(e.pc),
         .busy(fp_busy), .dependency(fp_dependency), .done(fp_done),
@@ -136,6 +141,7 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
     assign jalr_target = {alu_result[XLEN-1:1], 1'b0};
     branching_unit bu (
         .raw_instr(e.raw_instr), .funct3(e.funct3), .pc(e.pc), .imm(e.imm),
+        .fp_op(e.fp_op), .data_addr(alu_result),
         .branch_en(e.branch_en), .jump(e.jump), .jalr(e.jalr),
         .acceptE, .zero, .signed_less, .unsigned_less,
         .privilege, .illegal_instr((csr_access && illegal) || illegal_fp), .irq_pending, .irq_code, .target_pc,
