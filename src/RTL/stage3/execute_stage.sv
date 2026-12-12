@@ -4,9 +4,9 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
     output logic issueM, fault_valid, muldiv_wait, fp_wait,
     output xword_t fault_pc, fault_cause, fault_tval,
     input execute_t execute_data,
-    input logic [1:0] ForwardAE, ForwardBE,
+    input logic [1:0] ForwardAE, ForwardBE, ForwardCE,
     input xword_t Result, mem_forward,
-    output reg_tag_t Rs1E, Rs2E, RdE,
+    output reg_tag_t Rs1E, Rs2E, Rs3E, RdE,
     output logic [1:0] ResultSrcE,
     output logic redirect, JalrE,
     output xword_t branch_target, jalr_target,
@@ -16,16 +16,18 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
     execute_t e, next_e;
     logic unused_ready, validE;
     xword_t forwarded_a, forwarded_b, src_a, store_data, alu_result, upper_result;
+    logic [31:0] forwarded_c;
     logic zero, signed_less, unsigned_less;
 
-    // A held instruction can outlive both bypass sources. Save each forwarded
-    // operand until the other operand is ready, including while draining for IRQ.
+    // A held instruction can outlive the bypass sources. Save each forwarded
+    // operand until all operands are ready, including while draining for IRQ.
     always_comb begin
         next_e = execute_data;
         if (fp_wait) begin
             next_e = e;
             next_e.a = forwarded_a;
             next_e.b = forwarded_b;
+            next_e.c = forwarded_c;
         end
     end
 
@@ -33,9 +35,10 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
         .clk, .flush(FlushE), .in_valid(validD || fp_wait), .in_ready(unused_ready), .in_data(next_e),
         .out_ready(!muldiv_wait), .out_valid(validE), .out_data(e));
 
-    assign {Rs1E, Rs2E, RdE, ResultSrcE} = {e.rs1, e.rs2, e.fp_write, e.rd, e.result_src};
+    assign {Rs1E, Rs2E, Rs3E, RdE, ResultSrcE} = {e.rs1, e.rs2, e.rs3, e.fp_write, e.rd, e.result_src};
     mux3 #(XLEN) bypass_a (.d0(e.a), .d1(Result), .d2(mem_forward), .sel(ForwardAE), .y(forwarded_a));
     mux3 #(XLEN) bypass_b (.d0(e.b), .d1(Result), .d2(mem_forward), .sel(ForwardBE), .y(forwarded_b));
+    mux3 #(32) bypass_c (.d0(e.c), .d1(Result[31:0]), .d2(mem_forward[31:0]), .sel(ForwardCE), .y(forwarded_c));
     logic acceptE, csr_access, read_intent, write_intent, illegal, fault_now;
     xword_t csr_operand, csr_result;
     privilege_mode_t privilege, target_mode;
@@ -66,20 +69,20 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
 
     // Check FS in execute so an immediately preceding status write is visible.
     logic fp_enabled, illegal_fp;
-    assign fp_arithmetic = e.fp_op == FP_ADD_SUB;
+    assign fp_arithmetic = fp_computes(e.fp_op);
     assign rounding = e.funct3 == 3'b111 ? frm : e.funct3;
     assign illegal_fp = e.fp_op == FP_UNSUPPORTED || (e.fp_op != FP_NONE && !fp_enabled) ||
                         (fp_arithmetic && rounding > 4);
 
-    // Independent adds/subtracts can overlap. Drain before switching classes,
+    // Independent arithmetic operations can overlap. Drain before switching classes,
     // taking a trap or reading a destination that has yet to reach M bypass.
     assign fp_wait = HAS_F && validE && fp_busy &&
                      (!fp_arithmetic || fp_dependency || illegal_fp || irq_pending);
     assign fp_issue = HAS_F && acceptE && !fault_now && fp_arithmetic;
-    fp_add add_pipe (
-        .clk, .reset, .issue(fp_issue), .subtract(e.raw_instr[27]),
-        .a(forwarded_a[31:0]), .b(forwarded_b[31:0]), .rm(rounding),
-        .rd(e.rd), .rs1(e.rs1.index), .rs2(e.rs2.index), .pc(e.pc),
+    fp_arith arithmetic (
+        .clk, .reset, .issue(fp_issue), .op(e.fp_op),
+        .a(forwarded_a[31:0]), .b(forwarded_b[31:0]), .c(forwarded_c), .rm(rounding),
+        .rd(e.rd), .rs1(e.rs1.index), .rs2(e.rs2.index), .rs3(e.rs3.index), .pc(e.pc),
         .busy(fp_busy), .dependency(fp_dependency), .done(fp_done),
         .result_rd(fp_rd), .result_pc(fp_pc), .result(fp_result), .flags(fp_flags));
 
@@ -145,7 +148,7 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
     end
 
     // The always-ready memory FIFO is shared. Arithmetic only issues into
-    // add_pipe, so it cannot contend with an older result for this slot.
+    // the arithmetic pipeline, so it cannot contend with an older result for this slot.
     always_comb begin
         if (HAS_F && fp_done) begin
             memory_data = '0;

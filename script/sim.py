@@ -30,7 +30,7 @@ def run_bench(top: str, build: Path, waveform: Path) -> tuple[int, str]:
     report = build / "result.txt"
     args = [str(build / f"V{top}"), f"+waveform={waveform}", f"+report={report}"]
     if top == "tb_rv64f":
-        vectors = build / "add.txt"
+        vectors = build / "arithmetic.txt"
         count = write_vectors(vectors)
         args.extend([f"+vectors={vectors}", f"+count={count}"])
     simulation = subprocess.run(

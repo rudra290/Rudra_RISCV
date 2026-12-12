@@ -1,6 +1,6 @@
 # Runtime floating-point control and pipelined RV64F
 
-The default CPU includes a 32 × 32-bit FP register file and a four-stage binary32 adder/subtractor. **FS resets to Off.** There is no hardware rebuild between disabling and re-enabling the unit.
+The default CPU includes a 32 × 32-bit FP register file and a shared four-stage binary32 arithmetic pipeline. **FS resets to Off.** There is no hardware rebuild between disabling and re-enabling the unit.
 
 ## Software interface
 
@@ -36,39 +36,46 @@ For an integer-only implementation, set `HAS_F=0` on [pl_riscv_cpu](../src/RTL/p
 | FMV.W.X, FMV.X.W | Copy low 32 bits into an FP register or sign-extend bit 31 into an integer register. |
 | FSGNJ.S, FSGNJN.S, FSGNJX.S | Preserve the first operand's magnitude. Copy, invert or XOR sign bits without quieting signaling NaNs. |
 | FADD.S, FSUB.S | Add or subtract with one rounding step. Preserve subnormals and produce canonical NaN 0x7fc00000 for NaN results. |
+| FMUL.S | Multiply two binary32 operands. The sign of a zero product is the XOR of the operand signs. |
+| FMADD.S, FMSUB.S | Compute a × b + c or a × b − c with one final rounding. |
+| FNMSUB.S, FNMADD.S | Compute −(a × b) + c or −(a × b) − c with one final rounding. |
 
-The [CSR bank](../src/RTL/stage3/csr_unit.sv#L69-L78) exposes `fflags` (0x001), `frm` (0x002) and `fcsr` (0x003) as views of one byte. Bits 4–0 hold NV, DZ, OF, UF and NX. Bits 7–5 hold the rounding mode. Higher bits read zero. Arithmetic accrues flags by OR until software clears them. Addition and subtraction can raise NV, OF and NX. A tiny finite sum is an exact multiple of the smallest subnormal, so it cannot incur an inexact underflow.
+The [CSR bank](../src/RTL/stage3/csr_unit.sv#L69-L78) exposes `fflags` (0x001), `frm` (0x002) and `fcsr` (0x003) as views of one byte. Bits 4–0 hold NV, DZ, OF, UF and NX. Bits 7–5 hold the rounding mode. Higher bits read zero. Arithmetic accrues flags by OR until software clears them. Addition and subtraction can raise NV, OF and NX. Multiplication and fused operations can also raise UF on tiny, inexact results. Tininess is tested after rounding at binary32 precision with an unrestricted exponent. [Berkeley SoftFloat underflow explanation](https://www.jhauser.us/arithmetic/SoftFloat-3/doc/SoftFloat-FAQ.html)
 
-Static rounding modes 0–4 select RNE, RTZ, RDN, RUP and RMM. Encoding 7 reads `frm` in execute. This core traps on static modes 5–6 and dynamic modes resolving to 5–7. An invalid operation such as infinity minus infinity produces canonical NaN and NV without a trap. [RISC-V F v2.2](https://docs.riscv.org/reference/isa/v20260120/unpriv/f-st-ext.html)
+Static rounding modes 0–4 select RNE, RTZ, RDN, RUP and RMM. Encoding 7 reads `frm` in execute. This core traps on static modes 5–6 and dynamic modes resolving to 5–7. An invalid operation such as infinity minus infinity produces canonical NaN and NV without a trap. Zero times infinity sets NV even when a fused operation has a quiet NaN addend. [RISC-V F v2.2](https://docs.riscv.org/reference/isa/v20260120/unpriv/f-st-ext.html)
 
 ## Pipeline and ordering
 
-The [adder](../src/RTL/stage3/fp_add.sv) carries a valid bit, destination and PC through four registered steps.
+The [arithmetic unit](../src/RTL/stage3/fp_arith.sv) carries a valid bit, destination, PC and resolved rounding mode through four registered steps.
 
-1. Order operands by magnitude, apply the subtract sign and align the smaller significand with guard, round and sticky bits.
-2. Add or subtract magnitudes and determine the sign of exact zero.
-3. Normalize after carry or cancellation, stopping at the minimum exponent.
-4. Round once, select special results and register the value and exception flags.
+1. Classify operands, select signs and compute the full 24 × 24-bit significand product. Addition uses a multiplier of 1. Plain multiplication uses a zero addend with the product's sign.
+2. Align the 48-bit product and the third operand in 52 bits. Four low bits preserve rounding information, including a sticky bit for discarded bits.
+3. Add or subtract aligned magnitudes. Compare them after alignment to account for subnormal operands.
+4. Normalize the 53-bit sum, round once, handle special results and register the value and exception flags.
 
-[Execute](../src/RTL/stage3/execute_stage.sv#L68-L97) can issue an independent add or subtract every cycle. It compares both sources against all four pending destinations. A dependent instruction waits until its producer reaches memory forwarding. While held, the instruction [captures bypassed operands](../src/RTL/stage3/execute_stage.sv#L21-L34) so values arriving on different cycles remain available. The [hazard unit](../src/RTL/hazards_unit.sv#L14-L29) compares bank and register number together. Only x0 has a zero tag.
+For example, the exact product of 1 + 2⁻²³ and 1 − 2⁻²³ is 1 − 2⁻⁴⁶. Subtracting 1 with `FMSUB.S` gives −2⁻⁴⁶ with no flags. Separate `FMUL.S` and `FSUB.S` instructions round the product to 1 in round-to-nearest-even mode, yielding zero and NX. The [fused assembly test](../Output/rv64f_fma.s) checks both results.
+
+[Decode](../src/RTL/stage2/decode_stage.sv#L28-L50) uses bits 31–27 as the third FP source only for supported R4 instructions. [Execute](../src/RTL/stage3/execute_stage.sv#L71-L100) can issue one independent arithmetic instruction each cycle. It compares all active sources against four pending destinations. A dependent instruction waits until its producer reaches memory forwarding. While held, the instruction [captures bypassed operands](../src/RTL/stage3/execute_stage.sv#L22-L41) so values arriving on different cycles remain available. The [hazard unit](../src/RTL/hazards_unit.sv#L14-L31) checks all three sources for load-use conflicts. Only x0 has a zero tag.
 
 The [memory FIFO](../src/RTL/stage4/memory_stage.sv#L15-L17) always accepts one result per cycle. Completed arithmetic enters this shared path in issue order and updates FS and accrued flags on acceptance. The register write follows in writeback. Other instruction classes, illegal instructions and interrupts wait for older arithmetic to drain. An interrupt saves the first unissued PC for retry. Reset clears every pipeline valid bit. A future memory interface with backpressure must hold all four stages or buffer completions.
 
 ## Verification and area
 
-Run `uv run sim RV64F` after setup. The runner generates temporary test vectors with a [Python integer reference](../script/fp_vectors.py) that computes exact sums in units of 2⁻¹⁴⁹. The [unit bench](../src/TB/fp_add_checks.sv) checks value bits, all five flags, PC, destination and four-cycle latency for 2,250 edge cases and 4,096 seeded random cases.
+Run `uv run sim RV64F` after setup. The runner generates temporary vectors with a [Python integer reference](../script/fp_vectors.py) that computes exact products and sums in units of 2⁻²⁹⁸. The [unit bench](../src/TB/fp_arith_checks.sv) checks result bits, all five flags, PC, destination and four-cycle latency across 8,100 directed cases and 8,192 seeded random cases.
 
-The [core tests](../src/TB/rv64f_checks.sv) cover both builds, 49 illegal-access cases, dependencies, consecutive writes to one destination, flag ordering, reset and interrupt retry. A stream of 32 independent adds produced 32 consecutive writebacks. Four further runs interrupt the stream after one, two, three and four issues. The [transfer program](../Output/rv64f_test.s) and [arithmetic program](../Output/rv64f_add.s) use checked-in hex images. Regenerate them with the README assembly steps using `rv64f_test` or `rv64f_add`, `-march=rv64if_zicsr` and `-mabi=lp64f`.
+The [core tests](../src/TB/rv64f_checks.sv) cover both builds, 69 illegal-access cases, third-source dependencies, consecutive writes to one destination, flag ordering, reset and interrupt retry. Both an add-only stream and a mixed stream of all seven arithmetic operations produced 32 consecutive writebacks. Four more runs interrupt the mixed stream after one, two, three and four issues.
+
+The [transfer](../Output/rv64f_test.s), [add/subtract](../Output/rv64f_add.s) and [multiply/fused](../Output/rv64f_fma.s) programs use checked-in hex images. Regenerate them with the README assembly steps using `rv64f_test`, `rv64f_add` or `rv64f_fma`, `-march=rv64if_zicsr` and `-mabi=lp64f`.
 
 | Full wrapper, Sky130A HD typical corner | Register cells | Total cells | Mapped area (µm²) |
 |---|---:|---:|---:|
-| `uv run synth --without-f` | 6,375 | 38,959 | 349,773 |
-| `uv run synth` | 7,886 | 45,017 | 422,964 |
+| `uv run synth --without-f` | 6,375 | 38,601 | 349,642 |
+| `uv run synth` | 8,067 | 51,563 | 465,389 |
 
-The default build uses 20.9% more mapped area than the integer-only build with the same ROM. The previous FP milestone measured 397,603 µm². These results measure pre-layout cell area and cycles. Clock frequency remains unverified.
+The default build uses 10.0% more mapped area than the add/subtract milestone (422,964 µm²) and 33.1% more than the current integer-only build. These pre-layout estimates use the same instruction ROM. The cycle counts come from simulation. Clock frequency remains unverified.
 
 ## Mandatory milestones
 
-1. Add FMUL.S and the four fused operations with a third read port, dependency checks and forwarding. Preserve product precision through accumulation with one final rounding. Test cancellation cases that differ from separate multiplication and addition.
-2. Add minimum, maximum, comparisons, classification and all signed and unsigned W/L conversions. Start division and square root as serialized operations. Keep unsupported encodings on the illegal-instruction path.
-3. Before claiming complete RV64F support, verify every result and flag against an independent reference, including tiny inexact products, directed overflow and conversion limits. Recheck stalls, reset and precise interrupts across mixed operation types. Measure clock timing and area for both builds.
+1. Add minimum, maximum, comparisons and classification, including NaN and signed-zero behavior.
+2. Implement signed and unsigned W/L conversions. Start division and square root as serialized operations. Keep unsupported encodings on the illegal-instruction path.
+3. Before claiming complete RV64F support, verify every result and flag against an independent reference. Recheck stalls, reset and precise interrupts across mixed operation types. Measure clock timing and area for both builds.

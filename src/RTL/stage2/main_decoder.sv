@@ -63,13 +63,24 @@ module main_decoder import cpu_pkg::*; #(parameter bit HAS_F = 1'b1) (
                     ctrl.imm_src = 2'd1;
                 end else if (HAS_F && op == OP_FP) begin
                     case (funct7)
-                        7'h00, 7'h04: ctrl.fp_op = FP_ADD_SUB; // bit 27 selects subtraction
+                        7'h00: ctrl.fp_op = FP_ADD;
+                        7'h04: ctrl.fp_op = FP_SUB;
+                        7'h08: ctrl.fp_op = FP_MUL;
                         7'h10: if (funct3 <= 2) ctrl.fp_op = FP_SIGN;
                         7'h70: if (rs2 == 0 && funct3 == 0) begin
                             ctrl.fp_op = FP_TO_X;
                             ctrl.reg_write = 1;
                         end
                         7'h78: if (rs2 == 0 && funct3 == 0) ctrl.fp_op = FP_FROM_X;
+                        default: ;
+                    endcase
+                end else if (HAS_F && funct7[1:0] == 2'b00) begin
+                    // R4 encodes the format in bits 26:25 and rs3 in bits 31:27.
+                    case (op)
+                        MADD:  ctrl.fp_op = FP_MADD;
+                        MSUB:  ctrl.fp_op = FP_MSUB;
+                        NMSUB: ctrl.fp_op = FP_NMSUB;
+                        NMADD: ctrl.fp_op = FP_NMADD;
                         default: ;
                     endcase
                 end

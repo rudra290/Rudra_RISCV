@@ -55,12 +55,13 @@ csrs    mstatus, t0       # Off -> Initial
 li      t1, 0x3f800000
 fmv.w.x f0, t1            # 1.0
 fadd.s  f1, f0, f0, rne   # 2.0
-fmv.x.w t2, f1            # 0x40000000
+fmadd.s f2, f1, f1, f0, rne  # 2.0 * 2.0 + 1.0
+fmv.x.w t2, f2            # 0x40a00000
 li      t0, 0x6000
 csrc    mstatus, t0       # Off, retains FP contents
 ```
 
-The four-stage pipeline accepts one independent `FADD.S` or `FSUB.S` per cycle. The other implemented instructions are `FLW`, `FSW`, `FMV.W.X`, `FMV.X.W`, `FSGNJ.S`, `FSGNJN.S` and `FSGNJX.S`. Unsupported operations and FP accesses while Off trap with cause 2. General RV64F programs still require additional instructions. See the [pipeline, verification results and roadmap](Docs/RV64F.md).
+The four-stage pipeline accepts one independent arithmetic instruction per cycle across `FADD.S`, `FSUB.S`, `FMUL.S`, `FMADD.S`, `FMSUB.S`, `FNMSUB.S` and `FNMADD.S`. Fused operations preserve the entire product and round once. The other implemented instructions are `FLW`, `FSW`, `FMV.W.X`, `FMV.X.W`, `FSGNJ.S`, `FSGNJN.S` and `FSGNJX.S`. Unsupported operations and FP accesses while Off trap with cause 2. General RV64F programs still require additional instructions. See the [pipeline, verification results and roadmap](Docs/RV64F.md).
 
 Use `uv run sim RV64F` to test both hardware configurations. Set `HAS_F=0` on `pl_riscv_cpu` or `riscv_cpu` only for an integer-only build.
 
@@ -106,7 +107,7 @@ Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C, partial RV64F and Zic
 | `uv run sim RV64I` | I only (53 integer execution checks) |
 | `uv run sim RV64M` | 34 multiply/divide writeback checks, multiply stall limits, plus reset and interrupt retry during a dependent load/divide/store sequence |
 | `uv run sim RV64C` | Mixed 16/32-bit execution, compressed loads, stores, control flow and trap returns |
-| `uv run sim RV64F` | Runtime FP enable, transfers, sign injection, 6,346 add/subtract vectors, throughput, hazards, traps and retry |
+| `uv run sim RV64F` | Runtime FP enable, transfers, sign injection, 16,292 arithmetic vectors, throughput, hazards, traps and retry |
 | `uv run sim RV64IM` | I and M |
 | `uv run sim RV64Zicsr` | CSR bank permissions, register fields, pipeline ordering and precise fault reporting |
 | `uv run sim MODES` | M/S/U transitions, privilege checks, trap returns, interrupt priority and delegation |

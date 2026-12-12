@@ -33,8 +33,8 @@ module datapath import cpu_pkg::*; #(
 
     logic StallF, StallD, FlushD, FlushE, muldiv_wait, fp_wait;
     logic redirect, JalrE, RegWriteM;
-    logic [1:0] ForwardAE, ForwardBE, ResultSrcE;
-    reg_tag_t Rs1E, Rs2E, RdE, RdM, RdW;
+    logic [1:0] ForwardAE, ForwardBE, ForwardCE, ResultSrcE;
+    reg_tag_t Rs1E, Rs2E, Rs3E, RdE, RdM, RdW;
     assign RdW = {w.wb.fp_write, w.wb.rd};
     xword_t branch_target, jalr_target, mem_forward;
 
@@ -49,8 +49,8 @@ module datapath import cpu_pkg::*; #(
     execute_stage #(.HART_ID(HART_ID), .HAS_F(HAS_F)) execute (
         .clk, .reset, .irq, .FlushE(FlushE || reset), .validD, .memory_ready, .issueM, .muldiv_wait, .fp_wait,
         .fault_valid, .fault_pc, .fault_cause, .fault_tval, .execute_data,
-        .ForwardAE, .ForwardBE, .Result, .mem_forward,
-        .Rs1E, .Rs2E, .RdE, .ResultSrcE, .redirect, .JalrE, .branch_target, .jalr_target,
+        .ForwardAE, .ForwardBE, .ForwardCE, .Result, .mem_forward,
+        .Rs1E, .Rs2E, .Rs3E, .RdE, .ResultSrcE, .redirect, .JalrE, .branch_target, .jalr_target,
         .memory_data);
 
     memory_stage memory (
@@ -60,8 +60,9 @@ module datapath import cpu_pkg::*; #(
     writeback wb (.clk, .reset, .validM, .validW, .writeback_data, .w, .PCW, .ALUResultW, .WriteDataW, .Result);
 
     hazards_unit hu (
-        .Rs1D(execute_data.rs1), .Rs2D(execute_data.rs2), .Rs1E, .Rs2E, .RdE,
+        .Rs1D(execute_data.rs1), .Rs2D(execute_data.rs2), .Rs3D(execute_data.rs3),
+        .Rs1E, .Rs2E, .Rs3E, .RdE,
         .PCSrc(redirect), .muldiv_wait, .fp_wait, .ResultSrcE, .RdM, .RegWriteM, .RdW,
         .RegWriteW(write_gpr || write_fpr), .JalrE, .StallF, .StallD, .FlushD, .FlushE,
-        .ForwardAE, .ForwardBE);
+        .ForwardAE, .ForwardBE, .ForwardCE);
 endmodule

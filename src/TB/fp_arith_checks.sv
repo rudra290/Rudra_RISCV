@@ -1,16 +1,18 @@
 `timescale 1ns/1ns
 // Stream independent vectors through the standalone pipeline. Check numerical
 // results, metadata and the exact four-edge delay even across reset.
-module fp_add_checks(input bit clk, output bit done, output int count);
-    logic reset, issue, subtract, ready;
-    logic [31:0] a, b, result;
+module fp_arith_checks import cpu_pkg::*; (input bit clk, output bit done, output int count);
+    localparam fp_op_t OPS[7] = '{FP_ADD, FP_SUB, FP_MUL, FP_MADD, FP_MSUB, FP_NMSUB, FP_NMADD};
+    logic [2:0] operation;
+    logic reset, issue, ready;
+    logic [31:0] a, b, c, result;
     logic [2:0] rm;
     logic [4:0] flags, rd;
     logic [63:0] pc;
     logic unused_busy, unused_dependency;
     int issued;
-    fp_add dut (.clk, .reset, .issue, .subtract, .a, .b, .rm,
-                .rd(issued[4:0]), .rs1('0), .rs2('0), .pc(64'(issued)),
+    fp_arith dut (.clk, .reset, .issue, .op(OPS[operation]), .a, .b, .c, .rm,
+                .rd(issued[4:0]), .rs1('0), .rs2('0), .rs3('0), .pc(64'(issued)),
                 .busy(unused_busy), .dependency(unused_dependency),
                 .done(ready), .result_rd(rd), .result_pc(pc), .result, .flags);
 
@@ -46,7 +48,7 @@ module fp_add_checks(input bit clk, output bit done, output int count);
             end
             issue = issued < total;
             if (issue) begin
-                if ($fscanf(file, "%h %h %h %h %h %h", a, b, subtract, rm, value, exceptions) != 6)
+                if ($fscanf(file, "%h %h %h %h %h %h %h", a, b, c, operation, rm, value, exceptions) != 7)
                     $fatal(1, "Truncated vector file at %0d", issued);
                 expected[issued % 4] = {value, exceptions};
             end

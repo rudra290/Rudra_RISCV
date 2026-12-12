@@ -49,9 +49,18 @@ package cpu_pkg;
         CSR_NONE, CSR_WRITE, CSR_SET, CSR_CLEAR, CSR_RESERVED
     } csr_op_t;
 
-    typedef enum logic [2:0] {
-        FP_NONE, FP_UNSUPPORTED, FP_LOAD, FP_STORE, FP_TO_X, FP_FROM_X, FP_SIGN, FP_ADD_SUB
+    typedef enum logic [3:0] {
+        FP_NONE, FP_UNSUPPORTED, FP_LOAD, FP_STORE, FP_TO_X, FP_FROM_X, FP_SIGN,
+        FP_ADD, FP_SUB, FP_MUL, FP_MADD, FP_MSUB, FP_NMSUB, FP_NMADD
     } fp_op_t;
+
+    function automatic logic fp_fused(input fp_op_t op);
+        return op inside {FP_MADD, FP_MSUB, FP_NMSUB, FP_NMADD};
+    endfunction
+
+    function automatic logic fp_computes(input fp_op_t op);
+        return op inside {FP_ADD, FP_SUB, FP_MUL} || fp_fused(op);
+    endfunction
 
     typedef union packed {
         logic [31:0] raw;
@@ -89,7 +98,8 @@ package cpu_pkg;
         logic reg_write, mem_write, jump, jalr, branch_en, alu_src, word_op, upper_imm_only;
         logic [1:0] result_src;
         alu_fn_t alu_fn;
-        reg_tag_t rs1, rs2;
+        reg_tag_t rs1, rs2, rs3;
+        logic [31:0] c;
         reg_id_t rd;
         funct3_t funct3;
         xword_t a, b, imm, upper_imm, pc, pc4;

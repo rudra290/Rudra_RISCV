@@ -5,9 +5,9 @@ module reg_file #(parameter int DATA_WIDTH = 64, parameter bit HARDWIRE_ZERO = 1
     input logic clk,
     input logic wr_en,
     input logic word_read,
-    input logic [4:0] rd_addr1, rd_addr2, wr_addr,
+    input logic [4:0] rd_addr1, rd_addr2, rd_addr3, wr_addr,
     input logic [DATA_WIDTH-1:0] wr_data,
-    output logic [DATA_WIDTH-1:0] rd_data1, rd_data2
+    output logic [DATA_WIDTH-1:0] rd_data1, rd_data2, rd_data3
 );
     // Only x0 has a specified power-up value.
     /* verilator lint_off PROCASSINIT */
@@ -27,4 +27,6 @@ module reg_file #(parameter int DATA_WIDTH = 64, parameter bit HARDWIRE_ZERO = 1
     assign raw_rd2 = (!HARDWIRE_ZERO || rd_addr2 != 0) ? reg_file_arr[rd_addr2] : 0;
     assign rd_data1 = word_read ? (raw_rd1 & WORD_MASK) : raw_rd1;
     assign rd_data2 = word_read ? (raw_rd2 & WORD_MASK) : raw_rd2;
+    // The third port is used only for an R4 floating-point addend.
+    assign rd_data3 = reg_file_arr[rd_addr3];
 endmodule

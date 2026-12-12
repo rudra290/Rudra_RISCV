@@ -61,11 +61,14 @@ Project roadmap and milestone tracker for **Rudra_RISCV** (a 5-stage pipelined 6
   - Four stages handle all five rounding modes, dynamic rounding, accrued exceptions and special values.
   - Independent operations issue each cycle. Tests check 32 consecutive results, dependency stalls, reset and interrupts during pipeline drain.
 
+- [x] **Pipelined FMUL.S, FMADD.S, FMSUB.S, FNMSUB.S and FNMADD.S**
+  - Add a third FP source with load-use detection and forwarding. Share one four-stage arithmetic pipeline with add and subtract.
+  - Keep the full 48-bit product through alignment and round once. Verify fused cancellation, tiny inexact products, invalid operations and 32 consecutive mixed writebacks.
+
 ---
 
 ## Upcoming
 
 - [ ] **Complete RV64F single-precision arithmetic**
-  - Add FMUL.S and fused FMADD.S, FMSUB.S, FNMSUB.S and FNMADD.S with a third source and one rounding step.
   - Add FMIN.S, FMAX.S, FEQ.S, FLT.S, FLE.S, FCLASS.S, all eight W/WU/L/LU conversions, FDIV.S and FSQRT.S.
   - Verify rounding, accrued flags, corner cases, hazards, reset, interrupt delivery and throughput against the [release criteria](Docs/RV64F.md#mandatory-milestones).

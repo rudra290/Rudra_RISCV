@@ -7,16 +7,19 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
         NAN_BITS, 64'h8000_0002_0000_6000, NAN_BITS, 37, NAN_BITS, 64'h7f80_0123, NAN_BITS,
         'h7a, 64'h2_0000_0000, NAN_BITS, 'h7a, 64'ha_0000_4000, 'h61, NAN_BITS
     };
-    localparam logic [31:0] FP_ACCESS[11] = '{
+    localparam logic [31:0] FP_ACCESS[16] = '{
+        32'h102081d3, // FMUL.S
+        32'h00000043, 32'h00000047, 32'h0000004b, 32'h0000004f, // fused opcodes
         32'h002081d3, 32'h082081d3, // FADD.S, FSUB.S
         32'h00002007, 32'h00002027, // FLW, FSW
         32'hf0040053, 32'he0000fd3, 32'h20100153, // moves and sign injection
         32'h00102ff3, 32'h00202ff3, 32'h00302ff3, 32'h0030d073 // CSR reads and write
     };
-    localparam logic [31:0] UNSUPPORTED[12] = '{
+    localparam logic [31:0] UNSUPPORTED[14] = '{
         32'h0020d1d3, 32'h0020e1d3, // reserved static rounding modes
-        32'h102081d3, // FMUL.S
-        32'h00000043, 32'h00000047, 32'h0000004b, 32'h0000004f, // fused opcodes
+        32'h1020d1d3, 32'h0020e1c3, // reserved rounding in FMUL.S and FMADD.S
+        32'h122081d3, // FMUL.D
+        32'h02000043, 32'h04000047, 32'h0600004b, 32'h0200004f, // unsupported R4 formats
         32'h00003007, 32'h00003027, // FLD, FSD
         32'hf0140053, 32'he0001fd3, 32'h20103153 // bad rs2, FCLASS.S, reserved sign op
     };
@@ -137,40 +140,57 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
             $fatal(1, "reports=%d stores=%d stalls=%d FP writes=%d", reports, stores, stalls, fp_writes);
     endtask
 
-    task automatic check_arithmetic;
+    task automatic check_arithmetic(input bit fused);
         localparam logic [63:0] REPORTS[11] = '{
             'h3f800001, 'h61, 64'h8000_000a_0000_6000, 'h15, 0, 'h7f7fffff, 'h7fc00000,
             64'hffff_ffff_8000_0000, 'h33800000, 64'h2_0000_0000, 'h34800000
         };
-        int reports, stores, issues;
+        localparam logic [63:0] FMA_REPORTS[17] = '{
+            'h40e00000, 'h40a00000, 64'hffff_ffff_c0a0_0000, 64'hffff_ffff_c0e0_0000,
+            'h41500000, 0, 'h42140000, 64'hffff_ffff_a880_0000, 0, 0, 1, 1, 3, 2, 3, 'h7fc00000, 16
+        };
+        int reports, stores, issues, report_count;
+        logic [63:0] expected;
+        report_count = fused ? $size(FMA_REPORTS) : $size(REPORTS);
         reports = 0;
         stores = 0;
         issues = 0;
         reset = 1;
         @(negedge clk);
-        $readmemh("Output/rv64f_add.hex", dut.instrmem.instr_ram);
+        if (fused) $readmemh("Output/rv64f_fma.hex", dut.instrmem.instr_ram);
+        else $readmemh("Output/rv64f_add.hex", dut.instrmem.instr_ram);
         reset = 0;
         repeat (150) begin
             @(negedge clk);
             if (fault) $fatal(1, "Unexpected arithmetic trap at %h on %h", fault_pc, tval);
             if (dut.rvcpu.dp.execute.fp_issue) issues++;
             if (store) begin
-                if (address !== 0 || data !== 64'h34000000)
+                if (address !== 0 || data !== (fused ? 64'h40e00000 : 64'h34000000))
                     $fatal(1, "Wrong dependent FSW %h at %h", data, address);
                 stores++;
             end
             if (dut.rvcpu.dp.write_gpr && dut.rvcpu.dp.w.wb.rd == 31) begin
-                if (reports >= $size(REPORTS) || result !== REPORTS[reports])
-                    $fatal(1, "Arithmetic PC %h: got %h, expected %h", pc_w, result, REPORTS[reports]);
+                if (reports >= report_count) $fatal(1, "Extra arithmetic report at PC %h", pc_w);
+                expected = fused ? FMA_REPORTS[reports] : REPORTS[reports];
+                if (result !== expected)
+                    $fatal(1, "Arithmetic PC %h: got %h, expected %h", pc_w, result, expected);
                 reports++;
             end
         end
-        if (reports != $size(REPORTS) || stores != 1 || issues != 12)
+        if (reports != report_count || stores != 1 || issues != (fused ? 17 : 12))
             $fatal(1, "Arithmetic reports=%d stores=%d issued=%d", reports, stores, issues);
     endtask
 
     // Interrupt after 1..4 issues to exercise each occupancy. Zero runs at full rate.
-    task automatic check_stream(input int interrupt_after);
+    task automatic check_stream(input int interrupt_after, input bit mixed);
+        // rd starts at zero in each template. f0 = 1, f1 = half an ulp at 1.
+        localparam logic [31:0] OPS[7] = '{
+            32'h00100053, 32'h08100053, 32'h10000053, // add, subtract, multiply
+            32'h08000043, 32'h08000047, 32'h0800004b, 32'h0800004f
+        };
+        localparam logic [31:0] VALUES[7] = '{
+            'h3f800000, 'h3f7fffff, 'h3f800000, 'h3f800000, 'h3f7fffff, 'hbf7fffff, 'hbf800000
+        };
         int writes, traps, cycle, last_cycle;
         logic [63:0] retry_pc;
         writes = 0;
@@ -190,7 +210,7 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
         dut.instrmem.instr_ram[8] = 32'h33800337; // 2^-24
         dut.instrmem.instr_ram[9] = 32'hf00300d3; // fmv.w.x f1,x6
         for (int i = 0; i < 32; i++)
-            dut.instrmem.instr_ram[10+i] = {7'h00, 5'd1, 5'd0, 3'd0, 5'(2+i%30), 7'h53};
+            dut.instrmem.instr_ram[10+i] = OPS[mixed ? i%7 : 0] | ((2+i%30) << 7);
         dut.instrmem.instr_ram[42] = 32'h0000006f;
         dut.instrmem.instr_ram[48] = 32'h30200073; // mret
         reset = 0;
@@ -221,9 +241,9 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
                 traps++;
             end
             if (dut.rvcpu.dp.write_fpr && pc_w >= 40) begin
-                if (pc_w !== 40 + 4 * 64'(writes) || result !== 64'h3f800000 ||
+                if (pc_w !== 40 + 4 * 64'(writes) || result !== 64'(VALUES[mixed ? writes%7 : 0]) ||
                     dut.rvcpu.dp.w.wb.rd !== 5'(2+writes%30))
-                    $fatal(1, "Out-of-order add %0d at PC %h: %h", writes, pc_w, result);
+                    $fatal(1, "Incorrect arithmetic write %0d at PC %h: %h", writes, pc_w, result);
                 if (writes != 0 && interrupt_after == 0 && cycle != last_cycle + 1)
                     $fatal(1, "Bubble in independent stream at PC %h", pc_w);
                 last_cycle = cycle;
@@ -238,12 +258,17 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
         foreach (FP_ACCESS[i]) check_trap(FP_ACCESS[i], HAS_F);
         foreach (UNSUPPORTED[i]) check_trap(UNSUPPORTED[i], 0);
         if (HAS_F) begin
-            for (int mode = 5; mode <= 7; mode++)
-                check_trap(32'h0020f1d3, 0, 3'(mode)); // FADD.S with reserved dynamic rounding
+            for (int mode = 5; mode <= 7; mode++) begin
+                check_trap(32'h0020f1d3, 0, 3'(mode)); // FADD.S
+                check_trap(32'h1020f1d3, 0, 3'(mode)); // FMUL.S
+                check_trap(32'h0020f1c3, 0, 3'(mode)); // FMADD.S
+            end
             check_retry();
             check_program();
-            check_arithmetic();
-            for (int i = 0; i <= 4; i++) check_stream(i);
+            check_arithmetic(0);
+            check_arithmetic(1);
+            check_stream(0, 0);
+            for (int i = 0; i <= 4; i++) check_stream(i, 1);
         end
         reset = 1;
         done = 1;
