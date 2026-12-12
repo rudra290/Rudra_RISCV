@@ -7,7 +7,9 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
         NAN_BITS, 64'h8000_0002_0000_6000, NAN_BITS, 37, NAN_BITS, 64'h7f80_0123, NAN_BITS,
         'h7a, 64'h2_0000_0000, NAN_BITS, 'h7a, 64'ha_0000_4000, 'h61, NAN_BITS
     };
-    localparam logic [31:0] FP_ACCESS[16] = '{
+    localparam logic [31:0] FP_ACCESS[22] = '{
+        32'h282081d3, 32'h282091d3, // FMIN.S, FMAX.S
+        32'ha020a1d3, 32'ha02091d3, 32'ha02081d3, 32'he0001fd3, // FEQ, FLT, FLE, FCLASS
         32'h102081d3, // FMUL.S
         32'h00000043, 32'h00000047, 32'h0000004b, 32'h0000004f, // fused opcodes
         32'h002081d3, 32'h082081d3, // FADD.S, FSUB.S
@@ -15,13 +17,15 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
         32'hf0040053, 32'he0000fd3, 32'h20100153, // moves and sign injection
         32'h00102ff3, 32'h00202ff3, 32'h00302ff3, 32'h0030d073 // CSR reads and write
     };
-    localparam logic [31:0] UNSUPPORTED[14] = '{
+    localparam logic [31:0] UNSUPPORTED[20] = '{
+        32'h2820a1d3, 32'ha020b1d3, 32'he0002fd3, // reserved funct3
+        32'h2a2081d3, 32'ha220a1d3, 32'he2001fd3, // FMIN.D, FEQ.D, FCLASS.D
         32'h0020d1d3, 32'h0020e1d3, // reserved static rounding modes
         32'h1020d1d3, 32'h0020e1c3, // reserved rounding in FMUL.S and FMADD.S
         32'h122081d3, // FMUL.D
         32'h02000043, 32'h04000047, 32'h0600004b, 32'h0200004f, // unsupported R4 formats
         32'h00003007, 32'h00003027, // FLD, FSD
-        32'hf0140053, 32'he0001fd3, 32'h20103153 // bad rs2, FCLASS.S, reserved sign op
+        32'hf0140053, 32'he0101fd3, 32'h20103153 // bad rs2 on FMV/FCLASS, reserved sign op
     };
 
     cpu_pkg::irq_inputs_t irq = '0;
@@ -138,6 +142,47 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
         end
         if (reports != $size(EXPECTED) || stores != 2 || stalls != 2 || fp_writes != 8)
             $fatal(1, "reports=%d stores=%d stalls=%d FP writes=%d", reports, stores, stalls, fp_writes);
+    endtask
+
+    task automatic check_compare;
+        localparam logic [63:0] REPORTS[24] = '{
+            64'hffff_ffff_8000_0000, 16, 1, 0, 1, // signed zeros
+            41, 1, 1, // load, integer and arithmetic forwarding
+            256, 0, 'he1, 64'ha_0000_4000, // classify sNaN, quiet FEQ, Clean
+            64'h8000_000a_0000_6000, 'h11, // FLT to x0 sets Dirty and NV
+            0, 16, 0, 16, 64'hffff_ffff_bf80_0000, 16, 'h7fc00000, 'he0,
+            0, 16 // FLT and NV on retry
+        };
+        int reports, stores;
+        reports = 0;
+        stores = 0;
+        reset = 1;
+        @(negedge clk);
+        $readmemh("Output/rv64f_compare.hex", dut.instrmem.instr_ram);
+        irq.machine_software = 1;
+        reset = 0;
+        repeat (90) begin
+            @(negedge clk);
+            if (fault) begin
+                if (!irq.machine_software || fault_pc !== 'hd8 || cause !== 64'h8000_0000_0000_0003 ||
+                    dut.rvcpu.dp.execute.csrs.status[14:13] !== 2'd2 ||
+                    dut.rvcpu.dp.execute.csrs.fcsr !== 8'he0)
+                    $fatal(1, "Unexpected compare trap or premature flag update at %h", fault_pc);
+                irq.machine_software = 0;
+            end
+            if (store) begin
+                if (address !== 0 || data !== 64'hbf80_0000)
+                    $fatal(1, "Incorrect compare test store %h to %h", data, address);
+                stores++;
+            end
+            if (dut.rvcpu.dp.write_gpr && dut.rvcpu.dp.w.wb.rd == 31) begin
+                if (reports >= $size(REPORTS) || result !== REPORTS[reports])
+                    $fatal(1, "Compare PC %h: got %h, expected %h", pc_w, result, REPORTS[reports]);
+                reports++;
+            end
+        end
+        if (irq.machine_software || reports != $size(REPORTS) || stores != 1)
+            $fatal(1, "Compare reports=%d stores=%d pending=%b", reports, stores, irq.machine_software);
     endtask
 
     task automatic check_arithmetic(input bit fused);
@@ -265,6 +310,7 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
             end
             check_retry();
             check_program();
+            check_compare();
             check_arithmetic(0);
             check_arithmetic(1);
             check_stream(0, 0);

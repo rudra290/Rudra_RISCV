@@ -39,6 +39,9 @@ For an integer-only implementation, set `HAS_F=0` on [pl_riscv_cpu](../src/RTL/p
 | FMUL.S | Multiply two binary32 operands. The sign of a zero product is the XOR of the operand signs. |
 | FMADD.S, FMSUB.S | Compute a × b + c or a × b − c with one final rounding. |
 | FNMSUB.S, FNMADD.S | Compute −(a × b) + c or −(a × b) − c with one final rounding. |
+| FMIN.S, FMAX.S | Order −0 below +0. Return the number for one NaN or canonical NaN for two. A signaling NaN raises NV even when the result is numeric. |
+| FEQ.S, FLT.S, FLE.S | Write 0 or 1 to an integer register. Signed zeros compare equal. Any NaN returns 0. FEQ raises NV for signaling NaNs only. FLT and FLE raise NV for either kind. |
+| FCLASS.S | Write a one-hot mask to an integer register. Bits 0–9 denote −∞, negative normal, negative subnormal, −0, +0, positive subnormal, positive normal, +∞, signaling NaN and quiet NaN. Flags are unchanged. |
 
 The [CSR bank](../src/RTL/stage3/csr_unit.sv#L69-L78) exposes `fflags` (0x001), `frm` (0x002) and `fcsr` (0x003) as views of one byte. Bits 4–0 hold NV, DZ, OF, UF and NX. Bits 7–5 hold the rounding mode. Higher bits read zero. Arithmetic accrues flags by OR until software clears them. Addition and subtraction can raise NV, OF and NX. Multiplication and fused operations can also raise UF on tiny, inexact results. Tininess is tested after rounding at binary32 precision with an unrestricted exponent. [Berkeley SoftFloat underflow explanation](https://www.jhauser.us/arithmetic/SoftFloat-3/doc/SoftFloat-FAQ.html)
 
@@ -57,25 +60,29 @@ For example, the exact product of 1 + 2⁻²³ and 1 − 2⁻²³ is 1 − 2⁻�
 
 [Decode](../src/RTL/stage2/decode_stage.sv#L28-L50) uses bits 31–27 as the third FP source only for supported R4 instructions. [Execute](../src/RTL/stage3/execute_stage.sv#L71-L100) can issue one independent arithmetic instruction each cycle. It compares all active sources against four pending destinations. A dependent instruction waits until its producer reaches memory forwarding. While held, the instruction [captures bypassed operands](../src/RTL/stage3/execute_stage.sv#L22-L41) so values arriving on different cycles remain available. The [hazard unit](../src/RTL/hazards_unit.sv#L14-L31) checks all three sources for load-use conflicts. Only x0 has a zero tag.
 
+The [comparison unit](../src/RTL/stage3/fp_compare.sv) uses forwarded operands in one execute cycle once older arithmetic drains. These six instructions ignore `frm`. Min/max writes the FP register file and marks FS Dirty. Comparisons mark FS Dirty only when raising NV, even with `rd=x0`. Classification preserves FS. An interrupted instruction updates neither flags nor destination before retry.
+
 The [memory FIFO](../src/RTL/stage4/memory_stage.sv#L15-L17) always accepts one result per cycle. Completed arithmetic enters this shared path in issue order and updates FS and accrued flags on acceptance. The register write follows in writeback. Other instruction classes, illegal instructions and interrupts wait for older arithmetic to drain. An interrupt saves the first unissued PC for retry. Reset clears every pipeline valid bit. A future memory interface with backpressure must hold all four stages or buffer completions.
 
 ## Verification and area
 
 Run `uv run sim RV64F` after setup. The runner generates temporary vectors with a [Python integer reference](../script/fp_vectors.py) that computes exact products and sums in units of 2⁻²⁹⁸. The [unit bench](../src/TB/fp_arith_checks.sv) checks result bits, all five flags, PC, destination and four-cycle latency across 8,100 directed cases and 8,192 seeded random cases.
 
-The [core tests](../src/TB/rv64f_checks.sv) cover both builds, 69 illegal-access cases, third-source dependencies, consecutive writes to one destination, flag ordering, reset and interrupt retry. Both an add-only stream and a mixed stream of all seven arithmetic operations produced 32 consecutive writebacks. Four more runs interrupt the mixed stream after one, two, three and four issues.
+The [comparison bench](../src/TB/fp_compare_checks.sv) checks 20 classification masks and all 400 ordered pairs for each of five binary operations. Expected results use the table order and class masks. The [comparison program](../Output/rv64f_compare.s) checks forwarding, sticky flags, Clean and Dirty transitions, a discarded integer result and an interrupted FLT.S.
 
-The [transfer](../Output/rv64f_test.s), [add/subtract](../Output/rv64f_add.s) and [multiply/fused](../Output/rv64f_fma.s) programs use checked-in hex images. Regenerate them with the README assembly steps using `rv64f_test`, `rv64f_add` or `rv64f_fma`, `-march=rv64if_zicsr` and `-mabi=lp64f`.
+The [core tests](../src/TB/rv64f_checks.sv) cover both builds, 93 illegal-access cases, third-source dependencies, consecutive writes to one destination, flag ordering, reset and interrupt retry. Both an add-only stream and a mixed stream of all seven arithmetic operations produced 32 consecutive writebacks. Four more runs interrupt the mixed stream after one, two, three and four issues.
+
+The [transfer](../Output/rv64f_test.s), [add/subtract](../Output/rv64f_add.s), [multiply/fused](../Output/rv64f_fma.s) and [comparison](../Output/rv64f_compare.s) programs use checked-in hex images. Regenerate them with the README assembly steps using `rv64f_test`, `rv64f_add`, `rv64f_fma` or `rv64f_compare`, `-march=rv64if_zicsr` and `-mabi=lp64f`.
 
 | Full wrapper, Sky130A HD typical corner | Register cells | Total cells | Mapped area (µm²) |
 |---|---:|---:|---:|
-| `uv run synth --without-f` | 6,375 | 38,601 | 349,642 |
-| `uv run synth` | 8,067 | 51,563 | 465,389 |
+| `uv run synth --without-f` | 6,375 | 39,117 | 350,297 |
+| `uv run synth` | 8,068 | 50,727 | 465,874 |
 
-The default build uses 10.0% more mapped area than the add/subtract milestone (422,964 µm²) and 33.1% more than the current integer-only build. These pre-layout estimates use the same instruction ROM. The cycle counts come from simulation. Clock frequency remains unverified.
+The default build uses 0.1% more mapped area than the multiply/fused milestone (465,389 µm²) and 33.0% more than the current integer-only build. These pre-layout estimates use the same instruction ROM. The cycle counts come from simulation. Clock frequency remains unverified.
 
 ## Mandatory milestones
 
-1. Add minimum, maximum, comparisons and classification, including NaN and signed-zero behavior.
-2. Implement signed and unsigned W/L conversions. Start division and square root as serialized operations. Keep unsupported encodings on the illegal-instruction path.
+1. Implement all eight signed and unsigned W/L conversions in both directions. Check saturation, rounding and sign extension of 32-bit integer results.
+2. Start division and square root as serialized operations. Keep unsupported encodings on the illegal-instruction path.
 3. Before claiming complete RV64F support, verify every result and flag against an independent reference. Recheck stalls, reset and precise interrupts across mixed operation types. Measure clock timing and area for both builds.

@@ -49,9 +49,10 @@ package cpu_pkg;
         CSR_NONE, CSR_WRITE, CSR_SET, CSR_CLEAR, CSR_RESERVED
     } csr_op_t;
 
-    typedef enum logic [3:0] {
+    typedef enum logic [4:0] {
         FP_NONE, FP_UNSUPPORTED, FP_LOAD, FP_STORE, FP_TO_X, FP_FROM_X, FP_SIGN,
-        FP_ADD, FP_SUB, FP_MUL, FP_MADD, FP_MSUB, FP_NMSUB, FP_NMADD
+        FP_ADD, FP_SUB, FP_MUL, FP_MADD, FP_MSUB, FP_NMSUB, FP_NMADD,
+        FP_MINMAX, FP_COMPARE, FP_CLASS
     } fp_op_t;
 
     function automatic logic fp_fused(input fp_op_t op);

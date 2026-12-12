@@ -86,9 +86,19 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
         .busy(fp_busy), .dependency(fp_dependency), .done(fp_done),
         .result_rd(fp_rd), .result_pc(fp_pc), .result(fp_result), .flags(fp_flags));
 
+    logic [31:0] compare_result;
+    logic compare_invalid, fp_state_write;
+    logic [4:0] commit_flags;
+    fp_compare compare (
+        .op(e.fp_op), .funct3(e.funct3), .a(forwarded_a[31:0]), .b(forwarded_b[31:0]),
+        .result(compare_result), .invalid(compare_invalid));
+
+    // A comparison can set NV even with rd=x0. Suppress all effects on a
+    // trap or stall, and give older arithmetic results their own commit cycle.
+    assign fp_state_write = HAS_F && (fp_done || (normal_issue && (e.fp_write || compare_invalid)));
+    assign commit_flags = fp_done ? fp_flags : {compare_invalid, 4'b0};
     csr_unit #(.HART_ID(HART_ID), .HAS_F(HAS_F)) csrs (
-        .fp_enabled, .frm, .fp_write((HAS_F && fp_done) || (normal_issue && e.fp_write)),
-        .fp_flags(HAS_F && fp_done ? fp_flags : 5'd0),
+        .fp_enabled, .frm, .fp_write(fp_state_write), .fp_flags(commit_flags),
         .clk, .reset, .accept(acceptE && csr_access && !irq_pending), .privilege, .mode_action,
         .irq, .irq_pending, .irq_code,
         .trap_pc(e.pc), .trap_cause(cause), .trap_value, .target_mode, .target_pc,
@@ -137,6 +147,8 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
         if (e.muldiv) execute_result = muldiv_result;
         else if (csr_access) execute_result = csr_result;
         else if (HAS_F && e.fp_op inside {FP_TO_X, FP_FROM_X}) execute_result = XLEN'($signed(forwarded_a[31:0]));
+        else if (HAS_F && e.fp_op inside {FP_MINMAX, FP_COMPARE, FP_CLASS})
+            execute_result = xword_t'(compare_result);
         else if (HAS_F && e.fp_op == FP_SIGN) begin
             execute_result = xword_t'(forwarded_a[30:0]);
             case (e.funct3)

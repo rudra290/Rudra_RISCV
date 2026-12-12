@@ -67,8 +67,13 @@ module main_decoder import cpu_pkg::*; #(parameter bit HAS_F = 1'b1) (
                         7'h04: ctrl.fp_op = FP_SUB;
                         7'h08: ctrl.fp_op = FP_MUL;
                         7'h10: if (funct3 <= 2) ctrl.fp_op = FP_SIGN;
-                        7'h70: if (rs2 == 0 && funct3 == 0) begin
-                            ctrl.fp_op = FP_TO_X;
+                        7'h14: if (funct3 <= 1) ctrl.fp_op = FP_MINMAX;
+                        7'h50: if (funct3 <= 2) begin
+                            ctrl.fp_op = FP_COMPARE;
+                            ctrl.reg_write = 1;
+                        end
+                        7'h70: if (rs2 == 0 && funct3 <= 1) begin
+                            ctrl.fp_op = funct3 == 0 ? FP_TO_X : FP_CLASS;
                             ctrl.reg_write = 1;
                         end
                         7'h78: if (rs2 == 0 && funct3 == 0) ctrl.fp_op = FP_FROM_X;

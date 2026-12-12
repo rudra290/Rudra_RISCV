@@ -65,10 +65,14 @@ Project roadmap and milestone tracker for **Rudra_RISCV** (a 5-stage pipelined 6
   - Add a third FP source with load-use detection and forwarding. Share one four-stage arithmetic pipeline with add and subtract.
   - Keep the full 48-bit product through alignment and round once. Verify fused cancellation, tiny inexact products, invalid operations and 32 consecutive mixed writebacks.
 
+- [x] **FMIN.S, FMAX.S, FEQ.S, FLT.S, FLE.S and FCLASS.S**
+  - Use forwarded operands in execute and route results to the FP or integer register file.
+  - Check all ten classes, signed zeros, NaNs, accrued NV with an x0 destination and interrupt retry.
+
 ---
 
 ## Upcoming
 
 - [ ] **Complete RV64F single-precision arithmetic**
-  - Add FMIN.S, FMAX.S, FEQ.S, FLT.S, FLE.S, FCLASS.S, all eight W/WU/L/LU conversions, FDIV.S and FSQRT.S.
+  - Add all eight W/WU/L/LU conversions, FDIV.S and FSQRT.S.
   - Verify rounding, accrued flags, corner cases, hazards, reset, interrupt delivery and throughput against the [release criteria](Docs/RV64F.md#mandatory-milestones).
