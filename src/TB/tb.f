@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Rudra Patel
+# SPDX-License-Identifier: BSD-3-Clause
+
 # Testbench sources, relative to the src/RTL compile directory.
 ../TB/tb_pkg.sv
 ../TB/tb_rv64i.sv

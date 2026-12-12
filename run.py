@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Rudra Patel
+# SPDX-License-Identifier: BSD-3-Clause
+
 import argparse
 from pathlib import Path
 import re

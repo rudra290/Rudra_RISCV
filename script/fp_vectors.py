@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Rudra Patel
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Exact binary32 arithmetic reference for the RV64F simulation."""
 from itertools import product
 from math import isqrt

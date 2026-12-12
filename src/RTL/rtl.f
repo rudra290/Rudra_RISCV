@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Rudra Patel
+# SPDX-License-Identifier: BSD-3-Clause
+
 # Compile from src/RTL
 cpu_pkg.sv
 common/fifo.sv

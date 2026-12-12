@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Rudra Patel
+// SPDX-License-Identifier: BSD-3-Clause
+
 `timescale 1ns/1ns
 module tb_csr_bank import cpu_pkg::*; (input logic clk, output bit done, output int checked, failures);
     localparam xword_t HART = 64'hfeed_beef_7654_3210;

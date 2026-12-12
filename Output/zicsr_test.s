@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Rudra Patel
+# SPDX-License-Identifier: BSD-3-Clause
+
     .option norvc
     .section .text
     .global _start

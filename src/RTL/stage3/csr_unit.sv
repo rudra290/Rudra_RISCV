@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Rudra Patel
+// SPDX-License-Identifier: BSD-3-Clause
+
 `timescale 1ns/1ns
 module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parameter bit HAS_F = 1'b1) (
     input logic clk, reset, accept, fp_write,

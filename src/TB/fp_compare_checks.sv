@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Rudra Patel
+// SPDX-License-Identifier: BSD-3-Clause
+
 `timescale 1ns/1ns
 module fp_compare_checks import cpu_pkg::*; (output bit done, output int count);
     fp_op_t op;

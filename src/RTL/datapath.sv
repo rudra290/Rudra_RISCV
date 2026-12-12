@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Rudra Patel
+// SPDX-License-Identifier: BSD-3-Clause
+
 `timescale 1ns/1ns
 module datapath import cpu_pkg::*; #(
     parameter xword_t RESET_PC = '0, HART_ID = '0,

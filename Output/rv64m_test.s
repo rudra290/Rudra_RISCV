@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Rudra Patel
+# SPDX-License-Identifier: BSD-3-Clause
+
 # RV64M execution tests. Each instruction in m_cases writes its result to x3.
             .text
             .option norvc

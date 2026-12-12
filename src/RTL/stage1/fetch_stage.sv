@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Rudra Patel
+// SPDX-License-Identifier: BSD-3-Clause
+
 `timescale 1ns/1ns
 module fetch_stage import cpu_pkg::*; #(
     parameter xword_t RESET_PC = '0

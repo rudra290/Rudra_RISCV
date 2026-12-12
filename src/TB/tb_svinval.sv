@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Rudra Patel
+// SPDX-License-Identifier: BSD-3-Clause
+
 module tb_svinval;
     task automatic run;
         tb.priv.check_fence('h15c, "sinval.vma", 32'h16b50073);

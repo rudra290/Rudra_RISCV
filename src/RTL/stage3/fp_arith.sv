@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Rudra Patel
+// SPDX-License-Identifier: BSD-3-Clause
+
 `timescale 1ns/1ns
 // Common four-cycle binary32 pipeline. The memory stage accepts one result
 // per cycle, so only input dependencies and instruction ordering stall issue.

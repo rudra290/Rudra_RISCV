@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Rudra Patel
+// SPDX-License-Identifier: BSD-3-Clause
+
 `timescale 1ns/1ns
 module decode_stage import cpu_pkg::*; #(parameter bit HAS_F = 1'b1) (
     input logic clk, StallD, FlushD,

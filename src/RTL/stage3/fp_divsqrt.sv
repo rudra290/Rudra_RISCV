@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Rudra Patel
+// SPDX-License-Identifier: BSD-3-Clause
+
 `timescale 1ns/1ns
 // Radix-2 binary32 division and square root. Execute holds the operation
 // until acceptance. Withdrawing request discards all partial work.

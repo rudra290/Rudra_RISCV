@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Rudra Patel
+// SPDX-License-Identifier: BSD-3-Clause
+
 `timescale 1ns/1ns
 
 module instr_mem #(parameter int DATA_WIDTH = 32, ADDR_WIDTH = 64, MEM_SIZE = 512) (

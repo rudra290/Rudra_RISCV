@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Rudra Patel
+// SPDX-License-Identifier: BSD-3-Clause
+
 `timescale 1ns/1ns
 // Single-clock FIFO with a registered head (one cycle from push to visibility).
 // A synchronous flush discards all entries and overrides both handshakes.

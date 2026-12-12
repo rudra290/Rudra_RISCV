@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Rudra Patel
+// SPDX-License-Identifier: BSD-3-Clause
+
 `timescale 1ns/1ns
 module fifo_checker #(parameter int DEPTH = 1) (output bit done);
     typedef logic [15:0] item_t;

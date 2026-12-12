@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Rudra Patel
+// SPDX-License-Identifier: BSD-3-Clause
+
 `timescale 1ns/1ns
 // Stream independent vectors through the standalone pipeline. Check numerical
 // results, metadata and the exact four-edge delay even across reset.

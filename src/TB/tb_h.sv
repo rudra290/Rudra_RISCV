@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Rudra Patel
+// SPDX-License-Identifier: BSD-3-Clause
+
 module tb_h;
     task automatic run;
         tb.priv.check_fence('h154, "hfence.vvma", 32'h22b50073);

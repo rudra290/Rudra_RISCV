@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Rudra Patel
+// SPDX-License-Identifier: BSD-3-Clause
+
 `timescale 1ns/1ns
 module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
     localparam logic [63:0] NAN_BITS = 64'hffff_ffff_ff80_0123;

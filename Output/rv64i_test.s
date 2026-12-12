@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Rudra Patel
+# SPDX-License-Identifier: BSD-3-Clause
+
 # Exercise the existing integer instruction subset with XLEN=64.
             .text
             .option norvc

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Rudra Patel
+// SPDX-License-Identifier: BSD-3-Clause
+
 `timescale 1ns/1ns
 module controller import cpu_pkg::*; #(parameter bit HAS_F = 1'b1) (
     input reg_id_t rs2,
