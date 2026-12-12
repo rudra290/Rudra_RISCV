@@ -1,5 +1,5 @@
 `timescale 1ns/1ns
-module main_decoder import cpu_pkg::*; #(parameter bit HAS_F = 1'b0) (
+module main_decoder import cpu_pkg::*; #(parameter bit HAS_F = 1'b1) (
     input reg_id_t rs2,
     input opcode_t op,
     input funct3_t funct3,
@@ -63,6 +63,7 @@ module main_decoder import cpu_pkg::*; #(parameter bit HAS_F = 1'b0) (
                     ctrl.imm_src = 2'd1;
                 end else if (HAS_F && op == OP_FP) begin
                     case (funct7)
+                        7'h00, 7'h04: ctrl.fp_op = FP_ADD_SUB; // bit 27 selects subtraction
                         7'h10: if (funct3 <= 2) ctrl.fp_op = FP_SIGN;
                         7'h70: if (rs2 == 0 && funct3 == 0) begin
                             ctrl.fp_op = FP_TO_X;

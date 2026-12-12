@@ -45,23 +45,24 @@ The RV64 core resets in M and executes in M, S or U after trap returns. Its 21 m
 
 Connect the core or wrapper's `irq` port to synchronous machine software/timer/external and supervisor timer/external levels. Tie unused lines low. M-mode software can also set supervisor pending bits in mip. On trap entry, `fault_valid` pulses for one cycle with the saved PC, cause and trap value. This milestone covers privileged/SYSTEM exceptions. Memory uses the existing Bare model.
 
-## Optional floating-point hardware (partial RV64F)
+## Runtime floating-point enable (partial RV64F)
 
-Set `HAS_F=1` on `pl_riscv_cpu` or `riscv_cpu` to include a 32 × 32-bit FP register file, FP control registers and seven instructions. The default build omits the FP register file. Both builds trap on unsupported FP instructions. **Floating-point arithmetic is still pending.** See the [implementation plan, manager review and synthesis results](Docs/RV64F.md).
-
-After reset in M-mode, enable access using the standard FS field. An S-mode supervisor can use `sstatus` instead.
+Both CPU tops include the FP hardware by default. Reset sets `mstatus.FS` to Off. Enable access in M-mode with the following instructions. S-mode can use `sstatus` instead. U-mode inherits the setting.
 
 ```asm
 li      t0, 0x2000
 csrs    mstatus, t0       # Off -> Initial
-fmv.w.x f0, zero
-fsgnjn.s f1, f0, f0       # -0.0
-fmv.x.w t1, f1            # 0xffffffff80000000
+li      t1, 0x3f800000
+fmv.w.x f0, t1            # 1.0
+fadd.s  f1, f0, f0, rne   # 2.0
+fmv.x.w t2, f1            # 0x40000000
 li      t0, 0x6000
 csrc    mstatus, t0       # Off, retains FP contents
 ```
 
-The current instructions are `FLW`, `FSW`, `FMV.W.X`, `FMV.X.W`, `FSGNJ.S`, `FSGNJN.S` and `FSGNJX.S`. Use `uv run sim RV64F` to test both builds and `uv run synth --with-f` to map the enabled wrapper into `Output/synth_f.txt`. The default synthesis command remains integer-only.
+The four-stage pipeline accepts one independent `FADD.S` or `FSUB.S` per cycle. The other implemented instructions are `FLW`, `FSW`, `FMV.W.X`, `FMV.X.W`, `FSGNJ.S`, `FSGNJN.S` and `FSGNJX.S`. Unsupported operations and FP accesses while Off trap with cause 2. General RV64F programs still require additional instructions. See the [pipeline, verification results and roadmap](Docs/RV64F.md).
+
+Use `uv run sim RV64F` to test both hardware configurations. Set `HAS_F=0` on `pl_riscv_cpu` or `riscv_cpu` only for an integer-only build.
 
 ## Compilation & Linting
 
@@ -105,7 +106,7 @@ Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C, partial RV64F and Zic
 | `uv run sim RV64I` | I only (53 integer execution checks) |
 | `uv run sim RV64M` | 34 multiply/divide writeback checks, multiply stall limits, plus reset and interrupt retry during a dependent load/divide/store sequence |
 | `uv run sim RV64C` | Mixed 16/32-bit execution, compressed loads, stores, control flow and trap returns |
-| `uv run sim RV64F` | Optional FP state, transfers, sign injection, hazards, traps and interrupt retry |
+| `uv run sim RV64F` | Runtime FP enable, transfers, sign injection, 6,346 add/subtract vectors, throughput, hazards, traps and retry |
 | `uv run sim RV64IM` | I and M |
 | `uv run sim RV64Zicsr` | CSR bank permissions, register fields, pipeline ordering and precise fault reporting |
 | `uv run sim MODES` | M/S/U transitions, privilege checks, trap returns, interrupt priority and delegation |
@@ -113,7 +114,7 @@ Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C, partial RV64F and Zic
 | `uv run sim RV64IMAC` | Runs I, M and C and reports the missing A bench |
 | `uv run sim RV64IMAC_Zicsr` | Runs I, M, C and Zicsr and reports the missing A bench |
 
-Selectors are case-insensitive. Separate named extensions with an underscore. Repeated extensions run once. Omitting the selector runs RV64IMC_Zicsr. Use `uv run sim RV64IMFC_Zicsr` to include the optional FP bench. Run `uv run sim FIFO` separately for the FIFO utility bench.
+Selectors are case-insensitive. Separate named extensions with an underscore. Repeated extensions run once. Omitting the selector runs RV64IMFC_Zicsr. Use `uv run sim RV64IMC_Zicsr` to skip the FP bench. Run `uv run sim FIFO` separately for the FIFO utility bench.
 
 The runner uses `src/RTL/rtl.f` and [the testbench file list](src/TB/tb.f). It runs every available requested bench and writes the combined summary to `results.txt`. A missing bench or a failed check gives the command a nonzero exit status. A single bench writes `Output/waveform.vcd`. Combined runs write separate waveforms such as `Output/waveform_i.vcd` and `Output/waveform_m.vcd`.
 
@@ -135,4 +136,4 @@ The source lists contain SystemVerilog packages, packed structs, parameterized t
 
 Run `uv run synth` to map the full `pl_riscv_cpu` top, including its register file, data memory, and the instruction ROM initialized from `Output/rv64i_test.hex`. The command uses Yosys with slang support and the Sky130A HD typical-corner Liberty file (25 °C, 1.80 V) under `~/.volare/sky130A`. It searches `PATH`, common OSS CAD Suite locations, and `YOSYS` or `OSS_CAD_SUITE` environment variables.
 
-The terminal shows total logic cells and register cells. `Output/synth.txt` lists mapped instance counts and area by cell type, total standard-cell area in µm², and sequential area share. Physical utilization as a percentage requires a floorplan core area.
+The default build includes FP hardware and writes `Output/synth_f.txt`. Use `uv run synth --without-f` for the integer-only build and `Output/synth.txt`. The terminal shows total logic cells and register cells. Each report lists mapped instance counts and area by cell type, total standard-cell area in µm², and sequential area share. Physical utilization as a percentage requires a floorplan core area.

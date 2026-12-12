@@ -2,7 +2,9 @@
 module tb_rv64f;
     bit clk;
     always #5 clk = !clk;
-    bit [1:0] done;
+    bit [2:0] done;
+    int count;
+    fp_add_checks arithmetic(.clk, .done(done[2]), .count);
     rv64f_checks #(.HAS_F(0)) absent(.clk, .done(done[0]));
     rv64f_checks #(.HAS_F(1)) present(.clk, .done(done[1]));
 
@@ -16,7 +18,7 @@ module tb_rv64f;
         if (!$value$plusargs("report=%s", path)) path = "results.txt";
         report = $fopen(path, "w");
         if (report == 0) $fatal(1, "Could not open %s", path);
-        $fdisplay(report, "RV64F: partial extension: FS, FP CSRs, transfers, sign injection, hazards and traps passed");
+        $fdisplay(report, "RV64F: %0d add/subtract vectors, FP state, transfers, hazards, traps and retry passed", count);
         $fclose(report);
         $finish;
     end

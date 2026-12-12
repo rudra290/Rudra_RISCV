@@ -24,7 +24,7 @@ def summarize(report: str) -> tuple[int, int]:
     return cells, registers
 
 
-def main(*, with_f: bool = False) -> int:
+def main(*, with_f: bool = True) -> int:
     yosys = find_yosys()
     if yosys is None:
         print("Synthesis requires Yosys with slang support. Install OSS CAD Suite or add it to PATH.", file=sys.stderr)

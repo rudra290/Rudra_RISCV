@@ -53,16 +53,19 @@ Project roadmap and milestone tracker for **Rudra_RISCV** (a 5-stage pipelined 6
   - Run `uv run sim RV64C` for the mixed-width program and its store and trap checks.
 
 - [x] **Optional RV64F state and data transfers**
-  - Default-off `HAS_F`, shared `mstatus.FS` / `sstatus.FS`, SD, `fcsr` aliases and 32 × 32-bit FP registers.
+  - Default-on hardware with runtime FS Off at reset, shared `mstatus.FS` / `sstatus.FS`, SD, `fcsr` aliases and 32 × 32-bit FP registers.
   - FLW, FSW, FMV.W.X, FMV.X.W and all three single-precision sign-injection forms use bank-aware forwarding and load-use checks.
   - Run `uv run sim RV64F` for both builds. See the [manager review and pipeline plan](Docs/RV64F.md).
+
+- [x] **Pipelined FADD.S and FSUB.S**
+  - Four stages handle all five rounding modes, dynamic rounding, accrued exceptions and special values.
+  - Independent operations issue each cycle. Tests check 32 consecutive results, dependency stalls, reset and interrupts during pipeline drain.
 
 ---
 
 ## Upcoming
 
 - [ ] **Complete RV64F single-precision arithmetic**
-  - Pipeline FADD.S and FSUB.S with ordered flag updates, bypassing and an initiation interval of one cycle for independent operations.
   - Add FMUL.S and fused FMADD.S, FMSUB.S, FNMSUB.S and FNMADD.S with a third source and one rounding step.
   - Add FMIN.S, FMAX.S, FEQ.S, FLT.S, FLE.S, FCLASS.S, all eight W/WU/L/LU conversions, FDIV.S and FSQRT.S.
   - Verify rounding, accrued flags, corner cases, hazards, reset, interrupt delivery and throughput against the [release criteria](Docs/RV64F.md#mandatory-milestones).

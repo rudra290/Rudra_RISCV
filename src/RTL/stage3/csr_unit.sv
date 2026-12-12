@@ -1,6 +1,8 @@
 `timescale 1ns/1ns
-module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parameter bit HAS_F = 1'b0) (
+module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parameter bit HAS_F = 1'b1) (
     input logic clk, reset, accept, fp_write,
+    input logic [4:0] fp_flags,
+    output funct3_t frm,
     output logic fp_enabled,
     input privilege_mode_t privilege,
     input mode_action_t mode_action,
@@ -32,6 +34,7 @@ module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parameter b
     xword_t visible, candidate, next_status;
     logic present;
     logic [7:0] fcsr;
+    assign frm = fcsr[7:5];
     xword_t dirty_summary;
     assign fp_enabled = HAS_F && status[14:13] != 0;
     assign dirty_summary = HAS_F && status[14:13] == 2'b11 ? 64'd1 << 63 : '0;
@@ -188,7 +191,8 @@ module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parameter b
             status[1] <= status[5];
             status[5] <= 1'b1;
         end else if (HAS_F && fp_write) begin
-            // Accepted E-stage writes are irrevocable in the current Bare memory model.
+            // Older arithmetic drains before any explicit CSR write reaches this point.
+            fcsr[4:0] <= fcsr[4:0] | fp_flags;
             status[14:13] <= 2'b11;
         end else if (accept && write_intent && !illegal) begin
             case (addr)

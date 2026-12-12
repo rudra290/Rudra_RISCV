@@ -50,7 +50,7 @@ package cpu_pkg;
     } csr_op_t;
 
     typedef enum logic [2:0] {
-        FP_NONE, FP_UNSUPPORTED, FP_LOAD, FP_STORE, FP_TO_X, FP_FROM_X, FP_SIGN
+        FP_NONE, FP_UNSUPPORTED, FP_LOAD, FP_STORE, FP_TO_X, FP_FROM_X, FP_SIGN, FP_ADD_SUB
     } fp_op_t;
 
     typedef union packed {

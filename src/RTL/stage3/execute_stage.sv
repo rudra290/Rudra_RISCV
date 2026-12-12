@@ -1,7 +1,7 @@
 `timescale 1ns/1ns
-module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parameter bit HAS_F = 1'b0) (
+module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parameter bit HAS_F = 1'b1) (
     input logic clk, reset, FlushE, validD, memory_ready,
-    output logic issueM, fault_valid, muldiv_wait,
+    output logic issueM, fault_valid, muldiv_wait, fp_wait,
     output xword_t fault_pc, fault_cause, fault_tval,
     input execute_t execute_data,
     input logic [1:0] ForwardAE, ForwardBE,
@@ -13,13 +13,24 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
     output memory_t memory_data,
     input irq_inputs_t irq
 );
-    execute_t e;
+    execute_t e, next_e;
     logic unused_ready, validE;
     xword_t forwarded_a, forwarded_b, src_a, store_data, alu_result, upper_result;
     logic zero, signed_less, unsigned_less;
 
+    // A held instruction can outlive both bypass sources. Save each forwarded
+    // operand until the other operand is ready, including while draining for IRQ.
+    always_comb begin
+        next_e = execute_data;
+        if (fp_wait) begin
+            next_e = e;
+            next_e.a = forwarded_a;
+            next_e.b = forwarded_b;
+        end
+    end
+
     fifo #(.T(execute_t), .DEPTH(1)) decode_execute (
-        .clk, .flush(FlushE), .in_valid(validD), .in_ready(unused_ready), .in_data(execute_data),
+        .clk, .flush(FlushE), .in_valid(validD || fp_wait), .in_ready(unused_ready), .in_data(next_e),
         .out_ready(!muldiv_wait), .out_valid(validE), .out_data(e));
 
     assign {Rs1E, Rs2E, RdE, ResultSrcE} = {e.rs1, e.rs2, e.fp_write, e.rd, e.result_src};
@@ -32,11 +43,17 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
     xword_t target_pc, cause, trap_value;
     logic irq_pending;
     logic [3:0] irq_code;
+    logic fp_busy, fp_dependency, fp_done, fp_issue, fp_arithmetic, normal_issue;
+    logic [31:0] fp_result;
+    logic [4:0] fp_flags;
+    reg_id_t fp_rd;
+    xword_t fp_pc;
+    funct3_t frm, rounding;
     logic muldiv_request, muldiv_done;
     xword_t muldiv_result;
-    assign muldiv_request = validE && e.muldiv && !irq_pending && !reset;
+    assign muldiv_request = validE && e.muldiv && !fp_wait && !irq_pending && !reset;
     assign muldiv_wait = muldiv_request && !muldiv_done;
-    assign acceptE = validE && memory_ready && !reset && !muldiv_wait;
+    assign acceptE = validE && memory_ready && !reset && !muldiv_wait && !fp_wait;
     muldiv_unit md (.clk, .request(muldiv_request), .accept(acceptE), .done(muldiv_done),
                     .funct3(e.funct3), .word_op(e.word_op), .a(forwarded_a), .b(forwarded_b),
                     .result(muldiv_result));
@@ -49,9 +66,26 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
 
     // Check FS in execute so an immediately preceding status write is visible.
     logic fp_enabled, illegal_fp;
-    assign illegal_fp = e.fp_op == FP_UNSUPPORTED || (e.fp_op != FP_NONE && !fp_enabled);
+    assign fp_arithmetic = e.fp_op == FP_ADD_SUB;
+    assign rounding = e.funct3 == 3'b111 ? frm : e.funct3;
+    assign illegal_fp = e.fp_op == FP_UNSUPPORTED || (e.fp_op != FP_NONE && !fp_enabled) ||
+                        (fp_arithmetic && rounding > 4);
+
+    // Independent adds/subtracts can overlap. Drain before switching classes,
+    // taking a trap or reading a destination that has yet to reach M bypass.
+    assign fp_wait = HAS_F && validE && fp_busy &&
+                     (!fp_arithmetic || fp_dependency || illegal_fp || irq_pending);
+    assign fp_issue = HAS_F && acceptE && !fault_now && fp_arithmetic;
+    fp_add add_pipe (
+        .clk, .reset, .issue(fp_issue), .subtract(e.raw_instr[27]),
+        .a(forwarded_a[31:0]), .b(forwarded_b[31:0]), .rm(rounding),
+        .rd(e.rd), .rs1(e.rs1.index), .rs2(e.rs2.index), .pc(e.pc),
+        .busy(fp_busy), .dependency(fp_dependency), .done(fp_done),
+        .result_rd(fp_rd), .result_pc(fp_pc), .result(fp_result), .flags(fp_flags));
+
     csr_unit #(.HART_ID(HART_ID), .HAS_F(HAS_F)) csrs (
-        .fp_enabled, .fp_write(issueM && e.fp_write),
+        .fp_enabled, .frm, .fp_write((HAS_F && fp_done) || (normal_issue && e.fp_write)),
+        .fp_flags(HAS_F && fp_done ? fp_flags : 5'd0),
         .clk, .reset, .accept(acceptE && csr_access && !irq_pending), .privilege, .mode_action,
         .irq, .irq_pending, .irq_code,
         .trap_pc(e.pc), .trap_cause(cause), .trap_value, .target_mode, .target_pc,
@@ -59,7 +93,8 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
         .operand(csr_operand), .old_value(csr_result), .illegal);
 
     assign fault_now = mode_action == MODE_TRAP;
-    assign issueM = acceptE && !fault_now;
+    assign normal_issue = acceptE && !fault_now && !fp_arithmetic;
+    assign issueM = normal_issue || (HAS_F && fp_done && !reset);
 
     always_ff @(posedge clk) begin
         if (reset) begin
@@ -109,8 +144,18 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
         end
     end
 
-    assign memory_data = '{wb: '{reg_write: e.reg_write, fp_write: e.fp_write,
+    // The always-ready memory FIFO is shared. Arithmetic only issues into
+    // add_pipe, so it cannot contend with an older result for this slot.
+    always_comb begin
+        if (HAS_F && fp_done) begin
+            memory_data = '0;
+            memory_data.wb.fp_write = 1;
+            memory_data.wb.rd = fp_rd;
+            memory_data.wb.pc = fp_pc;
+            memory_data.wb.alu = xword_t'(fp_result);
+        end else memory_data = '{wb: '{reg_write: e.reg_write, fp_write: e.fp_write,
                                  result_src: e.result_src, rd: e.rd, alu: execute_result,
                                  store_data: store_data, pc4: e.pc4, pc: e.pc,
                                  upper_result: upper_result}, mem_write: e.mem_write, funct3: e.funct3};
+    end
 endmodule

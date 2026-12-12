@@ -1,5 +1,5 @@
 `timescale 1ns/1ns
-module controller import cpu_pkg::*; #(parameter bit HAS_F = 1'b0) (
+module controller import cpu_pkg::*; #(parameter bit HAS_F = 1'b1) (
     input reg_id_t rs2,
     input opcode_t op,
     input funct3_t funct3,

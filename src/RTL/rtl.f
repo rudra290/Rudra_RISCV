@@ -17,6 +17,7 @@ stage2/compressed_decoder.sv
 stage2/decode_stage.sv
 stage3/alu.sv
 stage3/muldiv_unit.sv
+stage3/fp_add.sv
 stage3/branching_unit.sv
 stage3/csr_unit.sv
 stage3/execute_stage.sv

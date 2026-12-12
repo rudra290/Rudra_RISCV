@@ -1,7 +1,7 @@
 `timescale 1ns/1ns
 module datapath import cpu_pkg::*; #(
     parameter xword_t RESET_PC = '0, HART_ID = '0,
-    parameter bit HAS_F = 1'b0
+    parameter bit HAS_F = 1'b1
 ) (
     input logic clk, reset,
     input decode_t ctrl,
@@ -31,7 +31,7 @@ module datapath import cpu_pkg::*; #(
     assign write_fpr = HAS_F && validW && w.wb.fp_write && !reset;
     assign write_gpr = validW && w.wb.reg_write && !reset;
 
-    logic StallF, StallD, FlushD, FlushE, muldiv_wait;
+    logic StallF, StallD, FlushD, FlushE, muldiv_wait, fp_wait;
     logic redirect, JalrE, RegWriteM;
     logic [1:0] ForwardAE, ForwardBE, ResultSrcE;
     reg_tag_t Rs1E, Rs2E, RdE, RdM, RdW;
@@ -47,7 +47,7 @@ module datapath import cpu_pkg::*; #(
         .RegWriteW(write_gpr || write_fpr), .RdW, .Result, .decoded, .execute_data);
 
     execute_stage #(.HART_ID(HART_ID), .HAS_F(HAS_F)) execute (
-        .clk, .reset, .irq, .FlushE(FlushE || reset), .validD, .memory_ready, .issueM, .muldiv_wait,
+        .clk, .reset, .irq, .FlushE(FlushE || reset), .validD, .memory_ready, .issueM, .muldiv_wait, .fp_wait,
         .fault_valid, .fault_pc, .fault_cause, .fault_tval, .execute_data,
         .ForwardAE, .ForwardBE, .Result, .mem_forward,
         .Rs1E, .Rs2E, .RdE, .ResultSrcE, .redirect, .JalrE, .branch_target, .jalr_target,
@@ -61,7 +61,7 @@ module datapath import cpu_pkg::*; #(
 
     hazards_unit hu (
         .Rs1D(execute_data.rs1), .Rs2D(execute_data.rs2), .Rs1E, .Rs2E, .RdE,
-        .PCSrc(redirect), .muldiv_wait, .ResultSrcE, .RdM, .RegWriteM, .RdW,
+        .PCSrc(redirect), .muldiv_wait, .fp_wait, .ResultSrcE, .RdM, .RegWriteM, .RdW,
         .RegWriteW(write_gpr || write_fpr), .JalrE, .StallF, .StallD, .FlushD, .FlushE,
         .ForwardAE, .ForwardBE);
 endmodule

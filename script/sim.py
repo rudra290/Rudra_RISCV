@@ -3,6 +3,7 @@ import subprocess
 import sys
 import tempfile
 
+from script.fp_vectors import write_vectors
 from script.tools import SIMULATION_TOOLS, missing_tools
 
 
@@ -27,8 +28,13 @@ def run_bench(top: str, build: Path, waveform: Path) -> tuple[int, str]:
         return build_result.returncode, "build failed"
 
     report = build / "result.txt"
+    args = [str(build / f"V{top}"), f"+waveform={waveform}", f"+report={report}"]
+    if top == "tb_rv64f":
+        vectors = build / "add.txt"
+        count = write_vectors(vectors)
+        args.extend([f"+vectors={vectors}", f"+count={count}"])
     simulation = subprocess.run(
-        [str(build / f"V{top}"), f"+waveform={waveform}", f"+report={report}"],
+        args,
         cwd=ROOT,
         check=False,
     )

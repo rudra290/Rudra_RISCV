@@ -3,7 +3,7 @@
 module pl_riscv_cpu import cpu_pkg::*; #(
     parameter logic [63:0] RESET_PC = 64'h0,
     parameter xword_t HART_ID = '0,
-    parameter bit HAS_F = 1'b0
+    parameter bit HAS_F = 1'b1
 ) (
     input logic clk, reset,
     input logic Ext_MemWrite,

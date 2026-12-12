@@ -1,5 +1,5 @@
 `timescale 1ns/1ns
-module decode_stage import cpu_pkg::*; #(parameter bit HAS_F = 1'b0) (
+module decode_stage import cpu_pkg::*; #(parameter bit HAS_F = 1'b1) (
     input logic clk, StallD, FlushD,
     input fetch_t fetch_data,
     input decode_t ctrl,
@@ -27,8 +27,8 @@ module decode_stage import cpu_pkg::*; #(parameter bit HAS_F = 1'b0) (
     assign word_op = decoded.r.opcode inside {OP_W, OP_IMM_W};
     // Immediate and CSR address fields do not create GPR dependencies.
     assign csr_access = ctrl.csr_op != CSR_NONE;
-    assign fp_rs1 = ctrl.fp_op inside {FP_TO_X, FP_SIGN};
-    assign fp_rs2 = ctrl.fp_op inside {FP_STORE, FP_SIGN};
+    assign fp_rs1 = ctrl.fp_op inside {FP_TO_X, FP_SIGN, FP_ADD_SUB};
+    assign fp_rs2 = ctrl.fp_op inside {FP_STORE, FP_SIGN, FP_ADD_SUB};
     assign rs1 = csr_access && decoded.r.funct3[2] ? 5'd0 : decoded.r.rs1;
     assign rs2 = csr_access || (ctrl.fp_op != FP_NONE && !fp_rs2) ? 5'd0 : decoded.r.rs2;
     reg_file rf (.clk, .wr_en(RegWriteW && !RdW.fp), .word_read(word_op),
@@ -45,7 +45,7 @@ module decode_stage import cpu_pkg::*; #(parameter bit HAS_F = 1'b0) (
 
     assign execute_data = '{csr_op: ctrl.csr_op, muldiv: ctrl.muldiv, raw_instr: decoded.raw,
                             fp_op: ctrl.fp_op,
-                            fp_write: ctrl.fp_op inside {FP_LOAD, FP_FROM_X, FP_SIGN},
+                            fp_write: ctrl.fp_op inside {FP_LOAD, FP_FROM_X, FP_SIGN, FP_ADD_SUB},
                             reg_write: ctrl.reg_write && (!csr_access || decoded.r.rd != 0),
                             mem_write: ctrl.mem_write, jump: ctrl.jump,
                             jalr: ctrl.jalr, branch_en: ctrl.branch_en, alu_src: ctrl.alu_src,

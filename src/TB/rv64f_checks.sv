@@ -7,13 +7,15 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
         NAN_BITS, 64'h8000_0002_0000_6000, NAN_BITS, 37, NAN_BITS, 64'h7f80_0123, NAN_BITS,
         'h7a, 64'h2_0000_0000, NAN_BITS, 'h7a, 64'ha_0000_4000, 'h61, NAN_BITS
     };
-    localparam logic [31:0] FP_ACCESS[9] = '{
+    localparam logic [31:0] FP_ACCESS[11] = '{
+        32'h002081d3, 32'h082081d3, // FADD.S, FSUB.S
         32'h00002007, 32'h00002027, // FLW, FSW
         32'hf0040053, 32'he0000fd3, 32'h20100153, // moves and sign injection
         32'h00102ff3, 32'h00202ff3, 32'h00302ff3, 32'h0030d073 // CSR reads and write
     };
-    localparam logic [31:0] UNSUPPORTED[10] = '{
-        32'h002081d3, // FADD.S
+    localparam logic [31:0] UNSUPPORTED[12] = '{
+        32'h0020d1d3, 32'h0020e1d3, // reserved static rounding modes
+        32'h102081d3, // FMUL.S
         32'h00000043, 32'h00000047, 32'h0000004b, 32'h0000004f, // fused opcodes
         32'h00003007, 32'h00003027, // FLD, FSD
         32'hf0140053, 32'he0001fd3, 32'h20103153 // bad rs2, FCLASS.S, reserved sign op
@@ -30,14 +32,19 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
         .PCW(pc_w), .Result(result), .ALUResultW(unused_alu), .WriteDataW(unused_store),
         .fault_valid(fault), .fault_pc, .fault_cause(cause), .fault_tval(tval));
 
-    task automatic check_trap(input logic [31:0] instruction, input bit disable_fs);
+    task automatic check_trap(input logic [31:0] instruction, input bit disable_fs, input logic [2:0] bad_frm = 0);
         int traps;
+        logic [1:0] expected_fs;
+        expected_fs = HAS_F && !disable_fs ? 2'd1 : 2'd0;
+        if (bad_frm != 0) expected_fs = 2'd3;
         traps = 0;
         reset = 1;
         @(negedge clk);
         dut.instrmem.instr_ram[0] = 32'h000022b7; // lui x5,2
         dut.instrmem.instr_ram[1] = 32'h3002a073; // csrs mstatus,x5
         dut.instrmem.instr_ram[2] = disable_fs ? 32'h3002b073 : 32'h00000013;
+        if (bad_frm != 0)
+            dut.instrmem.instr_ram[2] = {12'h002, 2'b00, bad_frm, 3'b101, 5'b0, 7'h73};
         dut.instrmem.instr_ram[3] = instruction;
         dut.instrmem.instr_ram[4] = 32'h00002023; // younger store must be flushed
         reset = 0;
@@ -47,8 +54,8 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
                 traps++;
                 if (fault_pc !== 12 || cause !== 2 || tval !== 64'(instruction))
                     $fatal(1, "HAS_F=%d: bad trap pc=%h cause=%h tval=%h", HAS_F, fault_pc, cause, tval);
-                if (dut.rvcpu.dp.execute.csrs.status[14:13] !== (HAS_F && !disable_fs ? 2'd1 : 2'd0) ||
-                    dut.rvcpu.dp.execute.csrs.fcsr !== 0)
+                if (dut.rvcpu.dp.execute.csrs.status[14:13] !== expected_fs ||
+                    dut.rvcpu.dp.execute.csrs.fcsr !== {bad_frm, 5'd0})
                     $fatal(1, "Unexpected FP state after trap on %h", instruction);
             end
             if (store || dut.rvcpu.dp.write_fpr || (dut.rvcpu.dp.write_gpr && pc_w == 12))
@@ -130,12 +137,113 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
             $fatal(1, "reports=%d stores=%d stalls=%d FP writes=%d", reports, stores, stalls, fp_writes);
     endtask
 
+    task automatic check_arithmetic;
+        localparam logic [63:0] REPORTS[11] = '{
+            'h3f800001, 'h61, 64'h8000_000a_0000_6000, 'h15, 0, 'h7f7fffff, 'h7fc00000,
+            64'hffff_ffff_8000_0000, 'h33800000, 64'h2_0000_0000, 'h34800000
+        };
+        int reports, stores, issues;
+        reports = 0;
+        stores = 0;
+        issues = 0;
+        reset = 1;
+        @(negedge clk);
+        $readmemh("Output/rv64f_add.hex", dut.instrmem.instr_ram);
+        reset = 0;
+        repeat (150) begin
+            @(negedge clk);
+            if (fault) $fatal(1, "Unexpected arithmetic trap at %h on %h", fault_pc, tval);
+            if (dut.rvcpu.dp.execute.fp_issue) issues++;
+            if (store) begin
+                if (address !== 0 || data !== 64'h34000000)
+                    $fatal(1, "Wrong dependent FSW %h at %h", data, address);
+                stores++;
+            end
+            if (dut.rvcpu.dp.write_gpr && dut.rvcpu.dp.w.wb.rd == 31) begin
+                if (reports >= $size(REPORTS) || result !== REPORTS[reports])
+                    $fatal(1, "Arithmetic PC %h: got %h, expected %h", pc_w, result, REPORTS[reports]);
+                reports++;
+            end
+        end
+        if (reports != $size(REPORTS) || stores != 1 || issues != 12)
+            $fatal(1, "Arithmetic reports=%d stores=%d issued=%d", reports, stores, issues);
+    endtask
+
+    // Interrupt after 1..4 issues to exercise each occupancy. Zero runs at full rate.
+    task automatic check_stream(input int interrupt_after);
+        int writes, traps, cycle, last_cycle;
+        logic [63:0] retry_pc;
+        writes = 0;
+        traps = 0;
+        last_cycle = 0;
+        retry_pc = 40 + 4 * 64'(interrupt_after);
+        reset = 1;
+        @(negedge clk);
+        dut.instrmem.instr_ram[0] = 32'h0c000113; // addi x2,x0,192
+        dut.instrmem.instr_ram[1] = 32'h30511073; // csrw mtvec,x2
+        dut.instrmem.instr_ram[2] = 32'h000022b7; // lui x5,2
+        dut.instrmem.instr_ram[3] = 32'h3002a073; // csrs mstatus,x5
+        dut.instrmem.instr_ram[4] = 32'h30446073; // csrsi mie,8
+        dut.instrmem.instr_ram[5] = 32'h30046073; // csrsi mstatus,8
+        dut.instrmem.instr_ram[6] = 32'h3f800337; // 1.0
+        dut.instrmem.instr_ram[7] = 32'hf0030053; // fmv.w.x f0,x6
+        dut.instrmem.instr_ram[8] = 32'h33800337; // 2^-24
+        dut.instrmem.instr_ram[9] = 32'hf00300d3; // fmv.w.x f1,x6
+        for (int i = 0; i < 32; i++)
+            dut.instrmem.instr_ram[10+i] = {7'h00, 5'd1, 5'd0, 3'd0, 5'(2+i%30), 7'h53};
+        dut.instrmem.instr_ram[42] = 32'h0000006f;
+        dut.instrmem.instr_ram[48] = 32'h30200073; // mret
+        reset = 0;
+        // Cancel a full pipeline before the throughput test. The next boot
+        // must see FS Off and no surviving result or accrued exception.
+        if (interrupt_after == 0) begin
+            repeat (24) begin
+                @(negedge clk);
+                if (dut.rvcpu.dp.execute.e.pc == 56) break;
+            end
+            if (!dut.rvcpu.dp.execute.fp_done) $fatal(1, "Pipeline failed to fill");
+            reset = 1;
+            @(negedge clk);
+            if (dut.rvcpu.dp.execute.fp_busy || dut.rvcpu.dp.execute.csrs.fp_enabled ||
+                dut.rvcpu.dp.execute.csrs.fcsr !== 0 || dut.rvcpu.dp.write_fpr)
+                $fatal(1, "Reset left an FP operation or FP state active");
+            reset = 0;
+        end
+        for (cycle = 0; cycle < 90; cycle++) begin
+            @(negedge clk);
+            if (interrupt_after != 0 && traps == 0 && dut.rvcpu.dp.execute.e.pc == retry_pc)
+                irq.machine_software = 1;
+            if (fault) begin
+                if (!irq.machine_software || cause !== 64'h8000_0000_0000_0003 ||
+                    fault_pc !== retry_pc || dut.rvcpu.dp.execute.csrs.fcsr !== 1)
+                    $fatal(1, "Incorrect interrupt or missing accrued flags at %h", fault_pc);
+                irq.machine_software = 0;
+                traps++;
+            end
+            if (dut.rvcpu.dp.write_fpr && pc_w >= 40) begin
+                if (pc_w !== 40 + 4 * 64'(writes) || result !== 64'h3f800000 ||
+                    dut.rvcpu.dp.w.wb.rd !== 5'(2+writes%30))
+                    $fatal(1, "Out-of-order add %0d at PC %h: %h", writes, pc_w, result);
+                if (writes != 0 && interrupt_after == 0 && cycle != last_cycle + 1)
+                    $fatal(1, "Bubble in independent stream at PC %h", pc_w);
+                last_cycle = cycle;
+                writes++;
+            end
+        end
+        if (writes != 32 || traps != int'(interrupt_after != 0))
+            $fatal(1, "Stream wrote %d results with %d traps", writes, traps);
+    endtask
+
     initial begin
         foreach (FP_ACCESS[i]) check_trap(FP_ACCESS[i], HAS_F);
         foreach (UNSUPPORTED[i]) check_trap(UNSUPPORTED[i], 0);
         if (HAS_F) begin
+            for (int mode = 5; mode <= 7; mode++)
+                check_trap(32'h0020f1d3, 0, 3'(mode)); // FADD.S with reserved dynamic rounding
             check_retry();
             check_program();
+            check_arithmetic();
+            for (int i = 0; i <= 4; i++) check_stream(i);
         end
         reset = 1;
         done = 1;

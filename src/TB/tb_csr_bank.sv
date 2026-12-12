@@ -8,9 +8,10 @@ module tb_csr_bank import cpu_pkg::*; (input logic clk, output bit done, output 
     privilege_mode_t unused_target_mode;
     xword_t unused_target_pc;
     logic unused_irq_pending, unused_fp_enabled;
+    funct3_t unused_frm;
     logic [3:0] unused_irq_code;
-    csr_unit #(.HART_ID(HART)) bank (.irq('0), .irq_pending(unused_irq_pending), .irq_code(unused_irq_code), .clk, .reset, .accept, .privilege, .addr,
-        .fp_enabled(unused_fp_enabled), .fp_write(1'b0),
+    csr_unit #(.HART_ID(HART), .HAS_F(0)) bank (.irq('0), .irq_pending(unused_irq_pending), .irq_code(unused_irq_code), .clk, .reset, .accept, .privilege, .addr,
+        .fp_enabled(unused_fp_enabled), .fp_write(1'b0), .fp_flags('0), .frm(unused_frm),
         .mode_action(MODE_KEEP), .trap_pc('0), .trap_value('0), .trap_cause('0),
         .target_mode(unused_target_mode), .target_pc(unused_target_pc),
         .op(CSR_WRITE), .read_intent(1'b1), .write_intent, .operand, .old_value, .illegal);
