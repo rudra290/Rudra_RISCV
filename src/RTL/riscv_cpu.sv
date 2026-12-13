@@ -5,8 +5,7 @@
 
 module riscv_cpu import cpu_pkg::*; #(
     parameter logic [63:0] RESET_PC = 64'h0,
-    parameter xword_t HART_ID = '0,
-    parameter bit HAS_F = 1'b1
+    parameter xword_t HART_ID = '0
 ) (
     input logic clk, reset,
     output logic [63:0] PC,
@@ -26,7 +25,7 @@ module riscv_cpu import cpu_pkg::*; #(
     alu_fn_t alu_fn;
     instr_t decoded;
 
-    controller #(.HAS_F(HAS_F)) c (.rs2(decoded.r.rs2), .op(decoded.r.opcode), .funct3(decoded.r.funct3),
+    controller c (.rs2(decoded.r.rs2), .op(decoded.r.opcode), .funct3(decoded.r.funct3),
                   .funct7(decoded.r.funct7), .ctrl, .alu_fn);
-    datapath #(.RESET_PC(RESET_PC), .HART_ID(HART_ID), .HAS_F(HAS_F)) dp (.*);
+    datapath #(.RESET_PC(RESET_PC), .HART_ID(HART_ID)) dp (.*);
 endmodule

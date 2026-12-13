@@ -47,7 +47,7 @@ Connect the core or wrapper's `irq` port to synchronous machine software/timer/e
 
 ## RV64F single precision and runtime enable
 
-Both CPU tops implement the 30 RV64F instructions by default. Reset sets `mstatus.FS` to Off. Enable access in M-mode with the following instructions. S-mode can use `sstatus` instead. U-mode inherits the setting.
+Both CPU tops implement the 30 RV64F instructions. Reset sets `mstatus.FS` to Off. Enable access in M-mode with the following instructions. S-mode can use `sstatus` instead. U-mode inherits the setting.
 
 ```asm
 li      t0, 0x2000
@@ -67,7 +67,7 @@ The four-stage pipeline accepts one independent arithmetic instruction per cycle
 
 `FDIV.S` and `FSQRT.S` share a radix-2 unit. They stall execute for 28 cycles for normal finite inputs, then use the common four-stage pipeline. Subnormal inputs can take up to 23 extra cycles. Special cases take a short path. See [RV64F implementation, tests and timing](Docs/RV64F.md).
 
-Use `uv run sim RV64F` to test both hardware configurations. Set `HAS_F=0` on `pl_riscv_cpu` or `riscv_cpu` only for an integer-only build.
+Use `uv run sim RV64F` to test floating-point execution and runtime access control.
 
 ## Compilation & Linting
 
@@ -160,7 +160,7 @@ The source lists contain SystemVerilog packages, packed structs, parameterized t
 
 Run `uv run synth` to map the full `pl_riscv_cpu` top, including its register file, data memory, and the instruction ROM initialized from `Output/boot.hex` and `Output/rv64i_test.hex`. The command uses Yosys with slang support and the Sky130A HD typical-corner Liberty file (25 °C, 1.80 V) under `~/.volare/sky130A`. It searches `PATH`, common OSS CAD Suite locations, and `YOSYS` or `OSS_CAD_SUITE` environment variables.
 
-The default build includes FP hardware and writes `Output/synth_f.txt`. Use `uv run synth --without-f` for the integer-only build and `Output/synth.txt`. The terminal shows total logic cells and register cells. Each report lists mapped instance counts and area by cell type, total standard-cell area in µm², and sequential area share. Physical utilization as a percentage requires a floorplan core area.
+The synthesis report is written to `Output/synth_f.txt`. The terminal shows total logic cells and register cells. Each report lists mapped instance counts and area by cell type, total standard-cell area in µm², and sequential area share. Physical utilization as a percentage requires a floorplan core area.
 
 ## License
 

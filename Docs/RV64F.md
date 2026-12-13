@@ -26,7 +26,7 @@ FS occupies bits 14–13, beyond the five-bit immediate field of CSR instruction
 | 01 Initial or 10 Clean | Access enabled. An FP register or FP CSR write sets Dirty. |
 | 11 Dirty | Access enabled. Both status views report SD[63] = 1. |
 
-For an integer-only implementation, set `HAS_F=0` on [pl_riscv_cpu](../src/RTL/pl_riscv_cpu.sv#L3-L6) or [riscv_cpu](../src/RTL/riscv_cpu.sv#L3-L6). FS then reads zero and no software instruction can enable FP. Both builds keep `misa` at its original zero value. Unsupported FP instructions trap even with FS enabled.
+`misa` reads as zero. Unsupported FP instructions trap even with FS enabled.
 
 ## Implemented operations
 
@@ -92,7 +92,7 @@ Run `uv run sim RV64F` after setup. The runner generates temporary vectors with 
 
 The [comparison bench](../src/TB/fp_compare_checks.sv) checks 20 classification masks and all 400 ordered pairs for each of five binary operations. Expected results use the table order and class masks. The [comparison program](../Output/rv64f_compare.s) checks forwarding, sticky flags, Clean and Dirty transitions, a discarded integer result and an interrupted FLT.S.
 
-The [core tests](../src/TB/rv64f_checks.sv) cover both builds, 159 illegal-access cases, eight alignment faults, third-source dependencies, consecutive writes to one destination, flag ordering, reset and interrupt retry. Both an add-only stream and a mixed stream of the seven pipelined add, subtract, multiply and fused operations produced 32 consecutive writebacks. Four more runs interrupt the mixed stream after one, two, three and four issues.
+The [core tests](../src/TB/rv64f_checks.sv) cover illegal access, eight alignment faults, third-source dependencies, consecutive writes to one destination, flag ordering, reset and interrupt retry. Both an add-only stream and a mixed stream of the seven pipelined add, subtract, multiply and fused operations produced 32 consecutive writebacks. Four more runs interrupt the mixed stream after one, two, three and four issues.
 
 The [conversion program](../Output/rv64f_convert.s) writes back all eight conversions in eight consecutive cycles, alternating FP and integer destinations. It also checks dependent loads, arithmetic, dynamic rounding, status updates and an interrupt between conversions.
 
@@ -124,14 +124,14 @@ All 33,000 arithmetic and conversion vectors matched both SoftFloat and RTL, inc
 
 ### Area and timing
 
-Full `pl_riscv_cpu` wrapper with the same RV64I instruction ROM, Sky130A HD typical corner, 25 °C and 1.80 V. The standard build uses the mapping flow in [synth.py](../script/synth.py). The buffered experiment adds ABC `-constr` with `set_driving_cell sky130_fd_sc_hd__buf_2` and `set_load 10` (fF).
+Historical measurements used the full `pl_riscv_cpu` wrapper with the RV64I instruction ROM, Sky130A HD typical corner, 25 °C and 1.80 V. The table includes measurements from the former integer-only build. The standard build uses the mapping flow in [synth.py](../script/synth.py). The buffered experiment adds ABC `-constr` with `set_driving_cell sky130_fd_sc_hd__buf_2` and `set_load 10` (fF).
 
 | Mapping | Register cells | Total cells | Area (µm²) | Setup slack (ns) | Hold slack (ns) |
 |---|---:|---:|---:|---:|---:|
-| Standard, HAS_F=0 | 6,375 | 39,000 | 350,526 | +3.765 | +0.421 |
-| Standard, HAS_F=1 | 8,059 | 54,057 | 480,232 | +9.923 | +0.408 |
-| Buffered, HAS_F=0 | 6,375 | 43,489 | 367,613 | +43.528 | +0.418 |
-| Buffered, HAS_F=1 | 8,059 | 59,964 | 503,963 | +43.914 | +0.408 |
+| Standard, integer-only | 6,375 | 39,000 | 350,526 | +3.765 | +0.421 |
+| Standard, RV64F | 8,059 | 54,057 | 480,232 | +9.923 | +0.408 |
+| Buffered, integer-only | 6,375 | 43,489 | 367,613 | +43.528 | +0.418 |
+| Buffered, RV64F | 8,059 | 59,964 | 503,963 | +43.914 | +0.408 |
 
 The standard RV64F wrapper grew by 10,992 µm² (2.3%) from the conversion milestone (469,240 µm²). The earlier shifter, adder and PC reuse saved 196 register cells before adding conversions.
 

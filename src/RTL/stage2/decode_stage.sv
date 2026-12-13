@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 `timescale 1ns/1ns
-module decode_stage import cpu_pkg::*; #(parameter bit HAS_F = 1'b1) (
+module decode_stage import cpu_pkg::*; (
     input logic clk, StallD, FlushD,
     input fetch_t fetch_data,
     input decode_t ctrl,
@@ -42,14 +42,10 @@ module decode_stage import cpu_pkg::*; #(parameter bit HAS_F = 1'b1) (
     reg_file rf (.clk, .wr_en(RegWriteW && !RdW.fp), .word_read(word_op),
                  .rd_addr1(rs1), .rd_addr2(rs2), .rd_addr3('0), .rd_data3(unused_rd3),
                  .wr_addr(RdW.index), .wr_data(Result), .rd_data1(rd1), .rd_data2(rd2));
-    if (HAS_F) begin : with_fp
-        reg_file #(.DATA_WIDTH(32), .HARDWIRE_ZERO(0)) frf (
-            .clk, .wr_en(RegWriteW && RdW.fp), .word_read(1'b0), .rd_addr1(rs1), .rd_addr2(rs2),
-            .rd_addr3(rs3), .rd_data3(fp_c),
-            .wr_addr(RdW.index), .wr_data(Result[31:0]), .rd_data1(fp_a), .rd_data2(fp_b));
-    end else begin : without_fp
-        assign {fp_a, fp_b, fp_c} = '0;
-    end
+    reg_file #(.DATA_WIDTH(32), .HARDWIRE_ZERO(0)) frf (
+        .clk, .wr_en(RegWriteW && RdW.fp), .word_read(1'b0), .rd_addr1(rs1), .rd_addr2(rs2),
+        .rd_addr3(rs3), .rd_data3(fp_c),
+        .wr_addr(RdW.index), .wr_data(Result[31:0]), .rd_data1(fp_a), .rd_data2(fp_b));
     imm_extend ext (.instr(decoded.raw[31:7]), .immsrc(ctrl.imm_src), .immext(imm));
 
     assign execute_data = '{csr_op: ctrl.csr_op, muldiv: ctrl.muldiv, raw_instr: decoded.raw,

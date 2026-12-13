@@ -42,12 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     simulate.set_defaults(handler=lambda args: sim.main(args.isa))
     synthesis = commands.add_parser("synth", help="Report mapped Sky130A standard-cell counts and area.")
-    hardware = synthesis.add_mutually_exclusive_group()
-    hardware.add_argument("--with-f", action="store_true", default=True,
-                          help="Include FP hardware with FS Off at reset (default).")
-    hardware.add_argument("--without-f", dest="with_f", action="store_false",
-                          help="Omit FP hardware for an integer-only build.")
-    synthesis.set_defaults(handler=lambda args: synth.main(with_f=args.with_f))
+    synthesis.set_defaults(handler=lambda args: synth.main())
 
     if argv is None:
         argv = sys.argv[1:]

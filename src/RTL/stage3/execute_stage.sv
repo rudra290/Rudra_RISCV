@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 `timescale 1ns/1ns
-module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parameter bit HAS_F = 1'b1) (
+module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     input logic clk, reset, FlushE, validD, memory_ready,
     output logic issueM, fault_valid, muldiv_wait, fp_wait,
     output xword_t fault_pc, fault_cause, fault_tval,
@@ -81,12 +81,12 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
     // taking a trap or reading a destination that has yet to reach M bypass.
     // Division and square root start only after older results drain. They
     // remain unissued until ready, so a trap can discard and retry them.
-    assign drain_fp = HAS_F && validE && fp_busy &&
+    assign drain_fp = validE && fp_busy &&
                       (!fp_arithmetic || fp_iterative(e.fp_op) || fp_dependency || illegal_fp || irq_pending);
-    assign iterative_request = HAS_F && validE && fp_iterative(e.fp_op) && !fp_busy &&
+    assign iterative_request = validE && fp_iterative(e.fp_op) && !fp_busy &&
                                !illegal_fp && !irq_pending && !reset;
     assign fp_wait = drain_fp || (iterative_request && !iterative_ready);
-    assign fp_issue = HAS_F && acceptE && !fault_now && fp_arithmetic;
+    assign fp_issue = acceptE && !fault_now && fp_arithmetic;
     fp_arith #(.SEQUENTIAL_PC(1)) arithmetic (
         .clk, .reset, .issue(fp_issue), .iterative_request, .iterative_ready, .op(e.fp_op),
         .a(forwarded_a), .b(forwarded_b[31:0]), .c(forwarded_c), .rm(rounding),
@@ -104,10 +104,10 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
     // A comparison can set NV even with rd=x0. Suppress all effects on a
     // trap or stall, and give older arithmetic results their own commit cycle.
     // Exact conversions into GPRs leave the floating-point context clean.
-    assign fp_state_write = HAS_F && ((fp_done && (fp_rd.fp || |fp_flags)) ||
-                                      (normal_issue && (e.fp_write || compare_invalid)));
+    assign fp_state_write = (fp_done && (fp_rd.fp || |fp_flags)) ||
+                            (normal_issue && (e.fp_write || compare_invalid));
     assign commit_flags = fp_done ? fp_flags : {compare_invalid, 4'b0};
-    csr_unit #(.HART_ID(HART_ID), .HAS_F(HAS_F)) csrs (
+    csr_unit #(.HART_ID(HART_ID)) csrs (
         .fp_enabled, .frm, .fp_write(fp_state_write), .fp_flags(commit_flags),
         .clk, .reset, .accept(acceptE && csr_access && !irq_pending), .privilege, .mode_action,
         .irq, .irq_pending, .irq_code,
@@ -117,7 +117,7 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
 
     assign fault_now = mode_action == MODE_TRAP;
     assign normal_issue = acceptE && !fault_now && !fp_arithmetic;
-    assign issueM = normal_issue || (HAS_F && fp_done && !reset);
+    assign issueM = normal_issue || (fp_done && !reset);
 
     always_ff @(posedge clk) begin
         if (reset) begin
@@ -157,10 +157,10 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
         execute_result = alu_result;
         if (e.muldiv) execute_result = muldiv_result;
         else if (csr_access) execute_result = csr_result;
-        else if (HAS_F && e.fp_op inside {FP_TO_X, FP_FROM_X}) execute_result = XLEN'($signed(forwarded_a[31:0]));
-        else if (HAS_F && e.fp_op inside {FP_MINMAX, FP_COMPARE, FP_CLASS})
+        else if (e.fp_op inside {FP_TO_X, FP_FROM_X}) execute_result = XLEN'($signed(forwarded_a[31:0]));
+        else if (e.fp_op inside {FP_MINMAX, FP_COMPARE, FP_CLASS})
             execute_result = xword_t'(compare_result);
-        else if (HAS_F && e.fp_op == FP_SIGN) begin
+        else if (e.fp_op == FP_SIGN) begin
             execute_result = xword_t'(forwarded_a[30:0]);
             case (e.funct3)
                 3'd1: execute_result[31] = ~forwarded_b[31];
@@ -173,7 +173,7 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parame
     // The always-ready memory FIFO is shared. Arithmetic only issues into
     // the arithmetic pipeline, so it cannot contend with an older result for this slot.
     always_comb begin
-        if (HAS_F && fp_done) begin
+        if (fp_done) begin
             memory_data = '0;
             memory_data.wb.fp_write = fp_rd.fp;
             memory_data.wb.reg_write = !fp_rd.fp && fp_rd.index != 0;

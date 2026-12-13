@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 `timescale 1ns/1ns
-module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parameter bit HAS_F = 1'b1) (
+module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     input logic clk, reset, accept, fp_write,
     input logic [4:0] fp_flags,
     output funct3_t frm,
@@ -23,7 +23,7 @@ module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parameter b
     input irq_inputs_t irq
 );
     // SIE/SPIE/SPP are shared with sstatus. MIE/MPIE/MPP are machine-only.
-    localparam xword_t FS_MASK = HAS_F ? 64'h6000 : '0;
+    localparam xword_t FS_MASK = 64'h6000;
     localparam xword_t SSTATUS_MASK = 64'h122 | FS_MASK;
     localparam xword_t MSTATUS_MASK = SSTATUS_MASK | 64'h1888;
     localparam xword_t UXL64 = 64'd2 << 32, SXL64 = 64'd2 << 34;
@@ -39,8 +39,8 @@ module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parameter b
     logic [7:0] fcsr;
     assign frm = fcsr[7:5];
     xword_t dirty_summary;
-    assign fp_enabled = HAS_F && status[14:13] != 0;
-    assign dirty_summary = HAS_F && status[14:13] == 2'b11 ? 64'd1 << 63 : '0;
+    assign fp_enabled = status[14:13] != 0;
+    assign dirty_summary = status[14:13] == 2'b11 ? 64'd1 << 63 : '0;
 
     xword_t pending, enabled, machine_irqs, supervisor_irqs, eligible;
     always_comb begin
@@ -193,13 +193,13 @@ module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0, parameter b
             status[8] <= 1'b0;
             status[1] <= status[5];
             status[5] <= 1'b1;
-        end else if (HAS_F && fp_write) begin
+        end else if (fp_write) begin
             // Older arithmetic drains before any explicit CSR write reaches this point.
             fcsr[4:0] <= fcsr[4:0] | fp_flags;
             status[14:13] <= 2'b11;
         end else if (accept && write_intent && !illegal) begin
             case (addr)
-                CSR_FFLAGS, CSR_FRM, CSR_FCSR: if (HAS_F) begin
+                CSR_FFLAGS, CSR_FRM, CSR_FCSR: begin
                     status[14:13] <= 2'b11;
                     case (addr)
                         CSR_FFLAGS: fcsr[4:0] <= candidate[4:0];

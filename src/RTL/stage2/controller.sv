@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 `timescale 1ns/1ns
-module controller import cpu_pkg::*; #(parameter bit HAS_F = 1'b1) (
+module controller import cpu_pkg::*; (
     input reg_id_t rs2,
     input opcode_t op,
     input funct3_t funct3,
@@ -11,7 +11,7 @@ module controller import cpu_pkg::*; #(parameter bit HAS_F = 1'b1) (
     output alu_fn_t alu_fn
 );
     logic [1:0] ALUOp;
-    main_decoder #(.HAS_F(HAS_F)) md (.*);
+    main_decoder md (.*);
     alu_decoder ad (.opb5(op[5]), .funct7b5(funct7[5]), .ALUOp,
                     .ALUControl(alu_fn), .funct3);
 endmodule

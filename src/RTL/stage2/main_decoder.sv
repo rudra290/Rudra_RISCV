@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 `timescale 1ns/1ns
-module main_decoder import cpu_pkg::*; #(parameter bit HAS_F = 1'b1) (
+module main_decoder import cpu_pkg::*; (
     input reg_id_t rs2,
     input opcode_t op,
     input funct3_t funct3,
@@ -55,16 +55,16 @@ module main_decoder import cpu_pkg::*; #(parameter bit HAS_F = 1'b1) (
             LOAD_FP, STORE_FP, OP_FP, MADD, MSUB, NMSUB, NMADD: begin
                 // Recognize the whole opcode space even in integer-only builds.
                 ctrl.fp_op = FP_UNSUPPORTED;
-                if (HAS_F && op == LOAD_FP && funct3 == 3'b010) begin
+                if (op == LOAD_FP && funct3 == 3'b010) begin
                     ctrl.fp_op = FP_LOAD;
                     ctrl.alu_src = 1;
                     ctrl.result_src = 2'd1;
-                end else if (HAS_F && op == STORE_FP && funct3 == 3'b010) begin
+                end else if (op == STORE_FP && funct3 == 3'b010) begin
                     ctrl.fp_op = FP_STORE;
                     ctrl.mem_write = 1;
                     ctrl.alu_src = 1;
                     ctrl.imm_src = 2'd1;
-                end else if (HAS_F && op == OP_FP) begin
+                end else if (op == OP_FP) begin
                     case (funct7)
                         7'h00: ctrl.fp_op = FP_ADD;
                         7'h04: ctrl.fp_op = FP_SUB;
@@ -89,7 +89,7 @@ module main_decoder import cpu_pkg::*; #(parameter bit HAS_F = 1'b1) (
                         7'h78: if (rs2 == 0 && funct3 == 0) ctrl.fp_op = FP_FROM_X;
                         default: ;
                     endcase
-                end else if (HAS_F && funct7[1:0] == 2'b00) begin
+                end else if (funct7[1:0] == 2'b00) begin
                     // R4 encodes the format in bits 26:25 and rs3 in bits 31:27.
                     case (op)
                         MADD:  ctrl.fp_op = FP_MADD;

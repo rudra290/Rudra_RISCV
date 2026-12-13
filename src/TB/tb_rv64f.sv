@@ -5,12 +5,11 @@
 module tb_rv64f;
     bit clk;
     always #5 clk = !clk;
-    bit [3:0] done;
+    bit [2:0] done;
     int count, compare_count;
-    fp_compare_checks compare(.done(done[3]), .count(compare_count));
-    fp_arith_checks arithmetic(.clk, .done(done[2]), .count);
-    rv64f_checks #(.HAS_F(0)) absent(.clk, .done(done[0]));
-    rv64f_checks #(.HAS_F(1)) present(.clk, .done(done[1]));
+    fp_compare_checks compare(.done(done[2]), .count(compare_count));
+    fp_arith_checks arithmetic(.clk, .done(done[1]), .count);
+    rv64f_checks core(.clk, .done(done[0]));
 
     string path, waveform;
     int report;

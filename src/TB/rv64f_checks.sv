@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 `timescale 1ns/1ns
-module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
+module rv64f_checks (input bit clk, output bit done);
     localparam logic [63:0] NAN_BITS = 64'hffff_ffff_ff80_0123;
     // x31 reports from Output/rv64f_test.s, including UXL, SXL and SD.
     localparam logic [63:0] EXPECTED[22] = '{
@@ -45,7 +45,7 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
     logic fault, store;
     logic [63:0] unused_read_data, unused_alu, unused_store;
     logic [63:0] fault_pc, cause, tval, address, data, result, pc_w;
-    pl_riscv_cpu #(.HAS_F(HAS_F)) dut (
+    pl_riscv_cpu dut (
         .clk, .reset, .irq, .Ext_MemWrite(1'b0), .Ext_WriteData('0), .Ext_DataAdr('0),
         .MemWrite(store), .DataAdr(address), .WriteData(data), .ReadData(unused_read_data),
         .PCW(pc_w), .Result(result), .ALUResultW(unused_alu), .WriteDataW(unused_store),
@@ -65,7 +65,7 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
                               input logic [63:0] bad_address = 0);
         int traps;
         logic [1:0] expected_fs;
-        expected_fs = HAS_F && !disable_fs ? 2'd1 : 2'd0;
+        expected_fs = !disable_fs ? 2'd1 : 2'd0;
         if (bad_frm != 0) expected_fs = 2'd3;
         traps = 0;
         reset = 1;
@@ -90,7 +90,7 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
                 traps++;
                 if (fault_pc !== 12 || cause !== expected_cause ||
                     tval !== (expected_cause == 2 ? 64'(instruction) : bad_address))
-                    $fatal(1, "HAS_F=%d: bad trap pc=%h cause=%h tval=%h", HAS_F, fault_pc, cause, tval);
+                    $fatal(1, "bad trap pc=%h cause=%h tval=%h", fault_pc, cause, tval);
                 if (dut.rvcpu.dp.execute.csrs.status[14:13] !== expected_fs ||
                     dut.rvcpu.dp.execute.csrs.fcsr !== {bad_frm, 5'd0})
                     $fatal(1, "Unexpected FP state after trap on %h", instruction);
@@ -99,7 +99,7 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
                 dut.rvcpu.dp.execute.iterative_request || dut.rvcpu.dp.execute.fp_issue)
                 $fatal(1, "Side effect after faulting instruction %h", instruction);
         end
-        if (traps != 1) $fatal(1, "HAS_F=%d: expected one trap on %h, got %d", HAS_F, instruction, traps);
+        if (traps != 1) $fatal(1, "expected one trap on %h, got %d", instruction, traps);
     endtask
 
     task automatic check_retry;
@@ -454,38 +454,36 @@ module rv64f_checks #(parameter bit HAS_F = 0) (input bit clk, output bit done);
     endtask
 
     initial begin
-        foreach (FP_ACCESS[i]) check_trap(FP_ACCESS[i], HAS_F);
+        foreach (FP_ACCESS[i]) check_trap(FP_ACCESS[i], 1);
         foreach (UNSUPPORTED[i]) check_trap(UNSUPPORTED[i], 0);
-        // Disabled or absent hardware must trap as illegal before checking alignment.
-        check_trap(32'hfff2a007, HAS_F); // flw f0,-1(x5)
-        check_trap(32'hfe02afa7, HAS_F); // fsw f0,-1(x5)
-        if (HAS_F) begin
-            // x5 holds the FS enable mask (0x2000) and doubles as the base.
-            for (int offset = 1; offset <= 3; offset++) begin
-                check_trap(32'h0002a007 | (offset << 20), 0, 0, 4, 8192 + 64'(offset));
-                check_trap(32'h0002a027 | (offset << 7), 0, 0, 6, 8192 + 64'(offset));
-            end
-            check_trap(32'hfff2a007, 0, 0, 4, 8191);
-            check_trap(32'hfe02afa7, 0, 0, 6, 8191);
-            for (int mode = 5; mode <= 7; mode++) begin
-                check_trap(32'h0020f1d3, 0, 3'(mode)); // FADD.S
-                check_trap(32'h1020f1d3, 0, 3'(mode)); // FMUL.S
-                check_trap(32'h0020f1c3, 0, 3'(mode)); // FMADD.S
-                check_trap(32'hc0007fd3, 0, 3'(mode)); // FCVT.W.S
-                check_trap(32'hd03374d3, 0, 3'(mode)); // FCVT.S.LU
-                check_trap(32'h181071d3, 0, 3'(mode)); // FDIV.S
-                check_trap(32'h580172d3, 0, 3'(mode)); // FSQRT.S
-            end
-            check_retry();
-            check_program();
-            check_compare();
-            check_conversions();
-            check_divsqrt();
-            check_arithmetic(0);
-            check_arithmetic(1);
-            check_stream(0, 0);
-            for (int i = 0; i <= 4; i++) check_stream(i, 1);
+        // Disabled FP access must trap as illegal before checking alignment.
+        check_trap(32'hfff2a007, 1); // flw f0,-1(x5)
+        check_trap(32'hfe02afa7, 1); // fsw f0,-1(x5)
+        // x5 holds the FS enable mask (0x2000) and doubles as the base.
+        for (int offset = 1; offset <= 3; offset++) begin
+            check_trap(32'h0002a007 | (offset << 20), 0, 0, 4, 8192 + 64'(offset));
+            check_trap(32'h0002a027 | (offset << 7), 0, 0, 6, 8192 + 64'(offset));
         end
+        check_trap(32'hfff2a007, 0, 0, 4, 8191);
+        check_trap(32'hfe02afa7, 0, 0, 6, 8191);
+        for (int mode = 5; mode <= 7; mode++) begin
+            check_trap(32'h0020f1d3, 0, 3'(mode)); // FADD.S
+            check_trap(32'h1020f1d3, 0, 3'(mode)); // FMUL.S
+            check_trap(32'h0020f1c3, 0, 3'(mode)); // FMADD.S
+            check_trap(32'hc0007fd3, 0, 3'(mode)); // FCVT.W.S
+            check_trap(32'hd03374d3, 0, 3'(mode)); // FCVT.S.LU
+            check_trap(32'h181071d3, 0, 3'(mode)); // FDIV.S
+            check_trap(32'h580172d3, 0, 3'(mode)); // FSQRT.S
+        end
+        check_retry();
+        check_program();
+        check_compare();
+        check_conversions();
+        check_divsqrt();
+        check_arithmetic(0);
+        check_arithmetic(1);
+        check_stream(0, 0);
+        for (int i = 0; i <= 4; i++) check_stream(i, 1);
         reset = 1;
         done = 1;
     end

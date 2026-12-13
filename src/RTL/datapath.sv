@@ -3,8 +3,7 @@
 
 `timescale 1ns/1ns
 module datapath import cpu_pkg::*; #(
-    parameter xword_t RESET_PC = '0, HART_ID = '0,
-    parameter bit HAS_F = 1'b1
+    parameter xword_t RESET_PC = '0, HART_ID = '0
 ) (
     input logic clk, reset,
     input decode_t ctrl,
@@ -31,7 +30,7 @@ module datapath import cpu_pkg::*; #(
     /* verilator lint_on UNUSEDSIGNAL */
 
     logic validD, validM, validW, issueM, memory_ready, write_gpr, write_fpr;
-    assign write_fpr = HAS_F && validW && w.wb.fp_write && !reset;
+    assign write_fpr = validW && w.wb.fp_write && !reset;
     assign write_gpr = validW && w.wb.reg_write && !reset;
 
     logic StallF, StallD, FlushD, FlushE, muldiv_wait, fp_wait;
@@ -45,11 +44,11 @@ module datapath import cpu_pkg::*; #(
         .clk, .reset, .StallF(StallF && !redirect && !JalrE), .redirect, .JalrE, .branch_target, .jalr_target,
         .Instr, .PC, .fetch_data);
 
-    decode_stage #(.HAS_F(HAS_F)) decode (
+    decode_stage decode (
         .clk, .StallD, .FlushD(FlushD || reset), .validD, .fetch_data, .ctrl, .alu_fn,
         .RegWriteW(write_gpr || write_fpr), .RdW, .Result, .decoded, .execute_data);
 
-    execute_stage #(.HART_ID(HART_ID), .HAS_F(HAS_F)) execute (
+    execute_stage #(.HART_ID(HART_ID)) execute (
         .clk, .reset, .irq, .FlushE(FlushE || reset), .validD, .memory_ready, .issueM, .muldiv_wait, .fp_wait,
         .fault_valid, .fault_pc, .fault_cause, .fault_tval, .execute_data,
         .ForwardAE, .ForwardBE, .ForwardCE, .Result, .mem_forward,

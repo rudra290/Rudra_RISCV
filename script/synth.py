@@ -27,7 +27,7 @@ def summarize(report: str) -> tuple[int, int]:
     return cells, registers
 
 
-def main(*, with_f: bool = True) -> int:
+def main() -> int:
     yosys = find_yosys()
     if yosys is None:
         print("Synthesis requires Yosys with slang support. Install OSS CAD Suite or add it to PATH.", file=sys.stderr)
@@ -42,12 +42,12 @@ def main(*, with_f: bool = True) -> int:
     ).stdout
     plugin = [] if re.search(r"^\s*read_slang\s", help_text, re.MULTILINE) else ["-m", "slang"]
 
-    report = ROOT / "Output" / ("synth_f.txt" if with_f else "synth.txt")
+    report = ROOT / "Output" / "synth_f.txt"
     report.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=report.parent) as work:
         pending = Path(work) / "stat.txt"
         commands = [
-            f"read_slang --top pl_riscv_cpu -G HAS_F={int(with_f)} -F src/RTL/rtl.f",
+            "read_slang --top pl_riscv_cpu -F src/RTL/rtl.f",
             "synth -top pl_riscv_cpu -flatten -noabc",
             f'dfflibmap -liberty "{LIBERTY}"',
             f'abc -liberty "{LIBERTY}"',
