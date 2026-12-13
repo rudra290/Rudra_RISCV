@@ -17,17 +17,21 @@ module tb_zicsr;
     tb_csr_bank bank_test (.clk, .done(bank_done), .checked(bank_checks), .failures(bank_failures));
 
     logic reset = 1;
-    logic [31:0] rom[128], instruction;
+    logic [31:0] instruction;
     xword_t pc, address, store_data, read_data;
     logic mem_write, fault_valid;
     xword_t fault_pc, fault_cause, fault_tval;
     int unsigned base_word;
-    assign instruction = (pc >> 2) + 64'(base_word) < 128 ? rom[base_word + 32'(pc >> 2)] : 32'h00000013;
+    xword_t image_pc;
+    // Each fault case maps one program segment to PC zero. Boot uses its own address.
+    assign image_pc = pc < BOOT_PC ? pc + (xword_t'(base_word) << 2) : pc;
+    instr_mem #(.PROGRAM_IMAGE("Output/zicsr_test.hex")) instrmem (
+        .instr_addr(image_pc), .instr(instruction));
     xword_t ram[10];
     assign read_data = address < 80 ? ram[address[6:3]] : '0;
     funct3_t size_code;
     xword_t unused_result, unused_pc_w, unused_alu, unused_data_w;
-    riscv_cpu #(.HART_ID(HART)) dut (.irq('0),
+    riscv_cpu #(.RESET_PC(BOOT_PC), .HART_ID(HART)) dut (.irq('0),
         .clk, .reset, .PC(pc), .Instr(instruction), .MemWriteM(mem_write),
         .Mem_WrAddr(address), .Mem_WrData(store_data), .ReadData(read_data), .funct3(size_code),
         .fault_valid, .fault_pc, .fault_cause, .fault_tval,
@@ -76,7 +80,7 @@ module tb_zicsr;
         base_word = segment/4;
         @(negedge clk);
         #1;
-        check(!fault_valid && !mem_write && !dut.dp.write_gpr && pc == 0, "reset outputs");
+        check(!fault_valid && !mem_write && !dut.dp.write_gpr && pc == BOOT_PC, "reset outputs");
         reset = 0;
     endtask
 
@@ -110,7 +114,6 @@ module tb_zicsr;
     string waveform, path, summary;
     integer report;
     initial begin
-        $readmemh("Output/zicsr_test.hex", rom);
         if (!$value$plusargs("waveform=%s", waveform)) waveform = "Output/waveform.vcd";
         $dumpfile(waveform);
         $dumpvars(0, tb_zicsr);

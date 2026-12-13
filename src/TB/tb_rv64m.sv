@@ -4,10 +4,10 @@
 `timescale 1ns/1ns
 
 module tb_rv64m;
+    import cpu_pkg::BOOT_PC;
     localparam integer FIRST_WORD = 'h40 / 4; // m_cases in rv64m_test.s
     localparam integer CASES = 34;
     localparam integer HALT_WORD = FIRST_WORD + CASES;
-    localparam integer ROM_INDEX_BITS = $clog2(HALT_WORD + 1);
 
     logic clk;
     initial begin
@@ -16,14 +16,13 @@ module tb_rv64m;
     end
     logic reset = 1;
     logic [63:0] pc, pc_w, result;
-    logic [31:0] rom [0:HALT_WORD];
     logic [31:0] instruction;
-    assign instruction = pc <= 64'(4 * HALT_WORD)
-                             ? rom[pc[ROM_INDEX_BITS+1:2]] : 32'h00000013;
+    instr_mem #(.PROGRAM_IMAGE("Output/rv64m_test.hex")) instrmem (
+        .instr_addr(pc), .instr(instruction));
     cpu_pkg::irq_inputs_t irq = '0;
     logic fault_valid, mem_write;
     logic [63:0] fault_pc, fault_cause, unused_fault_tval, store_address, store_data;
-    riscv_cpu dut(.irq, .clk, .reset, .PC(pc), .Instr(instruction),
+    riscv_cpu #(.RESET_PC(BOOT_PC)) dut(.irq, .clk, .reset, .PC(pc), .Instr(instruction),
                   .fault_valid, .fault_pc, .fault_cause, .fault_tval(unused_fault_tval),
                   .MemWriteM(mem_write), .Mem_WrAddr(store_address),
                   .Mem_WrData(store_data), .ReadData(-64'd23),
@@ -79,16 +78,16 @@ module tb_rv64m;
         stores = 0;
         busy_cycles = 0;
         reset = 1;
-        rom[0]  = 32'h02800113; // addi x2,x0,40
-        rom[1]  = 32'h30511073; // csrw mtvec,x2
-        rom[2]  = 32'h30446073; // csrsi mie,8 (machine software interrupt)
-        rom[3]  = 32'h30046073; // csrsi mstatus,8
-        rom[4]  = 32'h00500113; // addi x2,x0,5
-        rom[5]  = 32'h00003083; // ld x1,0(x0)
-        rom[6]  = 32'h0220c1b3; // div x3,x1,x2
-        rom[7]  = 32'h00303423; // sd x3,8(x0)
-        rom[8]  = 32'h0000006f; // jal x0,0
-        rom[10] = 32'h30200073; // mret
+        instrmem.instr_ram[0]  = 32'h02800113; // addi x2,x0,40
+        instrmem.instr_ram[1]  = 32'h30511073; // csrw mtvec,x2
+        instrmem.instr_ram[2]  = 32'h30446073; // csrsi mie,8 (machine software interrupt)
+        instrmem.instr_ram[3]  = 32'h30046073; // csrsi mstatus,8
+        instrmem.instr_ram[4]  = 32'h00500113; // addi x2,x0,5
+        instrmem.instr_ram[5]  = 32'h00003083; // ld x1,0(x0)
+        instrmem.instr_ram[6]  = 32'h0220c1b3; // div x3,x1,x2
+        instrmem.instr_ram[7]  = 32'h00303423; // sd x3,8(x0)
+        instrmem.instr_ram[8]  = 32'h0000006f; // jal x0,0
+        instrmem.instr_ram[10] = 32'h30200073; // mret
         @(negedge clk);
         reset = 0;
         repeat (250) begin
@@ -133,15 +132,14 @@ module tb_rv64m;
     logic [CASE_INDEX_BITS-1:0] index;
     integer cycles, report;
     initial begin
-        $readmemh("Output/rv64m_test.hex", rom);
-        if (rom[HALT_WORD] !== 32'h0000006f)
-            $fatal(1, "Missing terminal jump in Output/rv64m_test.hex");
         if (!$value$plusargs("waveform=%s", waveform_path))
             waveform_path = "Output/waveform.vcd";
         $dumpfile(waveform_path);
         $dumpvars(0, tb_rv64m);
 
         repeat (2) @(negedge clk);
+        if (instrmem.instr_ram[HALT_WORD] !== 32'h0000006f)
+            $fatal(1, "Missing terminal jump in Output/rv64m_test.hex");
         reset = 0;
         // PCW and the register-file write port are sampled at the write edge.
         // Allow an iterative multiplier/divider to take multiple cycles.

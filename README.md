@@ -71,6 +71,23 @@ Use `uv run sim RV64F` to test both hardware configurations. Set `HAS_F=0` on `p
 
 ## Compilation & Linting
 
+### Boot and test entry
+
+On each reset, `pl_riscv_cpu` starts in M-mode at `0x800`. The two instructions in
+[`Output/boot.s`](Output/boot.s) set `sp` to `0x100` (one byte past the end of
+the 256-byte data RAM) and jump to the selected test at `0x0`. The stack grows
+toward lower addresses. The boot code makes no RAM or CSR writes.
+
+The instruction ROM loads [`Output/boot.hex`](Output/boot.hex) above the 2 KiB
+program region. Set the wrapper's `PROGRAM_IMAGE` parameter to choose a word-packed
+hex image linked at `0x0`. It defaults to `Output/rv64i_test.hex`. The bare
+`riscv_cpu` takes instructions from its caller and uses its `RESET_PC` parameter
+to select the reset address. Its default is `0x0`.
+
+Run `uv run sim RV64I` to check the boot instructions and handoff before the
+integer test. The RV64M, RV64C, RV64F, Zicsr and MODES processor tests also run
+the boot code before their programs.
+
 ### Assembly test image
 
 [`Output/rv64m_test.s`](Output/rv64m_test.s) exercises the 13 RV64M instructions using an RV64I operand setup. Simulation uses the checked-in hex image. To regenerate it with GNU RISC-V binutils from the repository root:
@@ -83,6 +100,8 @@ python3 -c 'import struct, sys; print(*(f"{w:08x}" for w, in struct.iter_unpack(
 ```
 
 Regenerate `Output/zicsr_test.hex` using the same commands with `rv64m_test` replaced by `zicsr_test` and `-march=rv64i_zicsr`.
+To regenerate `Output/boot.hex`, replace `rv64m_test` with `boot` and use
+`-march=rv64i` and `-Ttext=0x800`.
 
 ### Lint with Verilator
 ```bash
@@ -139,7 +158,7 @@ The source lists contain SystemVerilog packages, packed structs, parameterized t
 
 ### Standard-cell utilization
 
-Run `uv run synth` to map the full `pl_riscv_cpu` top, including its register file, data memory, and the instruction ROM initialized from `Output/rv64i_test.hex`. The command uses Yosys with slang support and the Sky130A HD typical-corner Liberty file (25 °C, 1.80 V) under `~/.volare/sky130A`. It searches `PATH`, common OSS CAD Suite locations, and `YOSYS` or `OSS_CAD_SUITE` environment variables.
+Run `uv run synth` to map the full `pl_riscv_cpu` top, including its register file, data memory, and the instruction ROM initialized from `Output/boot.hex` and `Output/rv64i_test.hex`. The command uses Yosys with slang support and the Sky130A HD typical-corner Liberty file (25 °C, 1.80 V) under `~/.volare/sky130A`. It searches `PATH`, common OSS CAD Suite locations, and `YOSYS` or `OSS_CAD_SUITE` environment variables.
 
 The default build includes FP hardware and writes `Output/synth_f.txt`. Use `uv run synth --without-f` for the integer-only build and `Output/synth.txt`. The terminal shows total logic cells and register cells. Each report lists mapped instance counts and area by cell type, total standard-cell area in µm², and sequential area share. Physical utilization as a percentage requires a floorplan core area.
 

@@ -4,9 +4,10 @@
 `timescale 1ns/1ns
 
 module pl_riscv_cpu import cpu_pkg::*; #(
-    parameter logic [63:0] RESET_PC = 64'h0,
+    parameter logic [63:0] RESET_PC = BOOT_PC,
     parameter xword_t HART_ID = '0,
-    parameter bit HAS_F = 1'b1
+    parameter bit HAS_F = 1'b1,
+    parameter string PROGRAM_IMAGE = "Output/rv64i_test.hex"
 ) (
     input logic clk, reset,
     input logic Ext_MemWrite,
@@ -29,7 +30,7 @@ module pl_riscv_cpu import cpu_pkg::*; #(
 
     riscv_cpu #(.RESET_PC(RESET_PC), .HART_ID(HART_ID), .HAS_F(HAS_F)) rvcpu (
         .MemWriteM(MemWrite_cpu), .Mem_WrAddr(DataAdr_cpu), .Mem_WrData(WriteData_cpu), .*);
-    instr_mem instrmem (.instr_addr(PC), .instr(Instr));
+    instr_mem #(.PROGRAM_IMAGE(PROGRAM_IMAGE)) instrmem (.instr_addr(PC), .instr(Instr));
     data_mem datamem (.clk, .wr_en(MemWrite), .funct3(Store), .wr_addr(DataAdr),
                       .wr_data(WriteData), .rd_data_mem(ReadData));
 

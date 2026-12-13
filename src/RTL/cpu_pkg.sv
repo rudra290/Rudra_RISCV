@@ -5,6 +5,8 @@
 package cpu_pkg;
     parameter int XLEN = 64;
     typedef logic [XLEN-1:0] xword_t;
+    localparam int PROGRAM_ROM_WORDS = 512;
+    localparam xword_t BOOT_PC = xword_t'(4 * PROGRAM_ROM_WORDS);
     typedef logic [4:0] reg_id_t;
     // Hazard comparisons include the bank. Only the all-zero tag denotes x0.
     typedef struct packed {logic fp; reg_id_t index;} reg_tag_t;

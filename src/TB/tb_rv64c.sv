@@ -8,7 +8,8 @@ module tb_rv64c;
     always #5 clk = !clk;
     logic mem_write;
     logic [63:0] address, data;
-    pl_riscv_cpu dut (.clk, .reset, .irq('0), .Ext_MemWrite(1'b0), .Ext_DataAdr('0),
+    pl_riscv_cpu #(.PROGRAM_IMAGE("Output/rv64c_test.hex")) dut (
+                      .clk, .reset, .irq('0), .Ext_MemWrite(1'b0), .Ext_DataAdr('0),
                       .Ext_WriteData('0), .MemWrite(mem_write), .DataAdr(address),
                       .WriteData(data), .ReadData(), .PCW(), .Result(), .ALUResultW(),
                       .WriteDataW(), .fault_valid(), .fault_pc(), .fault_cause(), .fault_tval());
@@ -21,7 +22,6 @@ module tb_rv64c;
         $dumpfile(waveform);
         $dumpvars(0, tb_rv64c);
         @(negedge clk);
-        $readmemh("Output/rv64c_test.hex", dut.instrmem.instr_ram);
         reset = 0;
         repeat (400) begin
             @(negedge clk);

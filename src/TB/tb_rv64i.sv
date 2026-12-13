@@ -4,6 +4,7 @@
 `timescale 1 ns/1 ns
 
 module tb_rv64i(output logic done, output logic passed);
+    import cpu_pkg::BOOT_PC;
     logic clk;
     logic reset;
     logic Ext_MemWrite;
@@ -23,6 +24,7 @@ module tb_rv64i(output logic done, output logic passed);
     localparam integer EXPECTED_CHECKS = 53;
     integer jal_visits = 0;
     bit flag = 0;
+    int startup_steps = 0;
 
     // Generate clock to sequence tests
     always begin
@@ -36,6 +38,7 @@ module tb_rv64i(output logic done, output logic passed);
         passed = 0;
         reset = 1;
         Ext_MemWrite = 0; Ext_DataAdr = 64'b0; Ext_WriteData = 64'b0; #10;
+        if (uut.PC !== BOOT_PC) $fatal(1, "Expected boot ROM at reset, got PC %h", uut.PC);
         reset = 0;
     end
 
@@ -44,6 +47,19 @@ module tb_rv64i(output logic done, output logic passed);
     initial forever begin
         @(negedge clk);
         if (done !== 1'b0) continue;
+        if (startup_steps < 3) begin
+            if (unused_fault_valid) $fatal(1, "Fault during boot or handoff");
+            if (uut.rvcpu.dp.validW) begin
+                case (startup_steps)
+                    0: if (PCW !== BOOT_PC || !uut.rvcpu.dp.write_gpr ||
+                           uut.rvcpu.dp.w.wb.rd !== 5'd2 || Result !== 64'h100)
+                        $fatal(1, "Boot did not initialize the stack pointer");
+                    1: if (PCW !== BOOT_PC + 4) $fatal(1, "Missing boot jump");
+                    2: if (PCW !== 0) $fatal(1, "Boot did not enter the test at PC zero");
+                endcase
+                startup_steps++;
+            end
+        end
         unique case (PCW)
             64'h8: score.check("addi_x0", PCW, Result === -64'sd3);
             64'h10: score.check("addi", PCW, Result === 9);
