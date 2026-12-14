@@ -111,6 +111,124 @@ module tb_zicsr;
         end else check(stores == 0 && csr_writes == 0, "fault has no side effects");
     endtask
 
+    // SRET from M enters S even with TSR set. A legal SRET from S then
+    // enters U, while a blocked instruction must trap at its own PC.
+    task automatic check_control(input logic [31:0] insn, input logic [2:0] controls,
+                                 input bit enter_s, input bit blocked);
+        privilege_mode_t expected_origin;
+        boot(0);
+        instrmem.instr_ram[0] = {9'b0, controls, 8'b0, 5'd5, 7'h37}; // lui x5, controls << 8
+        instrmem.instr_ram[1] = 32'h10028293; // addi x5,x5,256 (SPP)
+        instrmem.instr_ram[2] = 32'h30029073; // csrw mstatus,x5
+        instrmem.instr_ram[3] = 32'h141a5073; // csrwi sepc,20
+        instrmem.instr_ram[4] = enter_s ? 32'h10200073 : 32'h00000013;
+        instrmem.instr_ram[5] = 32'h141e5073; // csrwi sepc,28
+        instrmem.instr_ram[6] = insn;
+        instrmem.instr_ram[7] = 32'h00100073; // ebreak marks successful completion
+        while (!fault_valid) @(negedge clk);
+        expected_origin = enter_s ? PRIV_S : PRIV_M;
+        if (insn == 32'h10200073 && !blocked)
+            expected_origin = enter_s ? PRIV_U : PRIV_S;
+        check(fault_pc == (blocked ? 24 : 28) && fault_cause == (blocked ? 2 : 3) &&
+              fault_tval == (blocked ? xword_t'(insn) : 64'd28),
+              $sformatf("trap for %h with mstatus[22:20]=%b", insn, controls));
+        check(dut.dp.execute.csrs.status[12:11] == expected_origin,
+              $sformatf("privilege after %h", insn));
+    endtask
+
+    task automatic exercise_control(input logic [31:0] insn, input logic [2:0] mask);
+        check_control(insn, mask, 1, 1);
+        check_control(insn, ~mask, 1, 0); // Other controls must not block this operation.
+        check_control(insn, 3'b111, 0, 0);
+    endtask
+
+    task automatic check_illegal_system(input logic [31:0] insn);
+        boot(0);
+        instrmem.instr_ram[0] = insn;
+        while (!fault_valid) @(negedge clk);
+        check(fault_pc === 0 && fault_cause === 2 && fault_tval === xword_t'(insn),
+              $sformatf("illegal system encoding %h", insn));
+    endtask
+
+    task automatic run_supervisor_pipeline;
+        boot(0);
+        instrmem.instr_ram[ 0] = 32'hfff00293; // addi x5, x0, -1
+        instrmem.instr_ram[ 1] = 32'h30629073; // csrw mcounteren, x5
+        instrmem.instr_ram[ 2] = 32'h30602373; // csrr x6, mcounteren
+        instrmem.instr_ram[ 3] = 32'h00603023; // sd x6, 0(x0)
+        instrmem.instr_ram[ 4] = 32'h30a29073; // csrw menvcfg, x5
+        instrmem.instr_ram[ 5] = 32'h30a02373; // csrr x6, menvcfg
+        instrmem.instr_ram[ 6] = 32'h00603423; // sd x6, 8(x0)
+        instrmem.instr_ram[ 7] = 32'h00001337; // lui x6, 1
+        instrmem.instr_ram[ 8] = 32'ha0430313; // addi x6, x6, -1532 (0xa04: bits 11, 9, 2)
+        instrmem.instr_ram[ 9] = 32'h30231073; // csrw medeleg, x6
+        instrmem.instr_ram[10] = 32'h30202373; // csrr x6, medeleg
+        instrmem.instr_ram[11] = 32'h00603823; // sd x6, 16(x0)
+        instrmem.instr_ram[12] = 32'h0a100313; // addi x6, x0, 0xa1 (stvec=0xa0|1 vectored)
+        instrmem.instr_ram[13] = 32'h10531073; // csrw stvec, x6
+        instrmem.instr_ram[14] = 32'h12000313; // addi x6, x0, 0x120 (SPP=1, SPIE=1)
+        instrmem.instr_ram[15] = 32'h30031073; // csrw mstatus, x6
+        instrmem.instr_ram[16] = 32'h04c00313; // addi x6, x0, 0x4c
+        instrmem.instr_ram[17] = 32'h14131073; // csrw sepc, x6
+        instrmem.instr_ram[18] = 32'h10200073; // sret (M -> S)
+        instrmem.instr_ram[19] = 32'h10629073; // csrw scounteren, x5
+        instrmem.instr_ram[20] = 32'h10602373; // csrr x6, scounteren
+        instrmem.instr_ram[21] = 32'h00603c23; // sd x6, 24(x0)
+        instrmem.instr_ram[22] = 32'h10a29073; // csrw senvcfg, x5
+        instrmem.instr_ram[23] = 32'h10a02373; // csrr x6, senvcfg
+        instrmem.instr_ram[24] = 32'h02603023; // sd x6, 32(x0)
+        instrmem.instr_ram[25] = 32'h306023f3; // csrr x7, mcounteren (S -> S illegal)
+        instrmem.instr_ram[26] = 32'h30a023f3; // csrr x7, menvcfg (S -> S illegal)
+        instrmem.instr_ram[27] = 32'h00000073; // ecall (S -> S delegated)
+        instrmem.instr_ram[28] = 32'h10002373; // csrr x6, sstatus
+        instrmem.instr_ram[29] = 32'h02603423; // sd x6, 40(x0)
+        instrmem.instr_ram[30] = 32'h10001073; // csrw sstatus, x0
+        instrmem.instr_ram[31] = 32'h08800313; // addi x6, x0, 0x88
+        instrmem.instr_ram[32] = 32'h14131073; // csrw sepc, x6
+        instrmem.instr_ram[33] = 32'h10200073; // sret (S -> U)
+        instrmem.instr_ram[34] = 32'h106023f3; // csrr x7, scounteren (U -> S illegal)
+        instrmem.instr_ram[35] = 32'h10a023f3; // csrr x7, senvcfg (U -> S illegal)
+        instrmem.instr_ram[36] = 32'h00000073; // ecall (U -> M, medeleg[8]=0)
+        instrmem.instr_ram[37] = 32'h0000006f; // j .
+        instrmem.instr_ram[40] = 32'h14202473; // csrr x8, scause
+        instrmem.instr_ram[41] = 32'h141024f3; // csrr x9, sepc
+        instrmem.instr_ram[42] = 32'h00448493; // addi x9, x9, 4
+        instrmem.instr_ram[43] = 32'h14149073; // csrw sepc, x9
+        instrmem.instr_ram[44] = 32'h10200073; // sret
+
+        while (!fault_valid) @(negedge clk);
+        check(fault_pc === 64'h64 && fault_cause === 2 && fault_tval === 64'h306023f3 &&
+              dut.dp.execute.privilege === PRIV_S && dut.dp.execute.csrs.status[8] === 1'b1,
+              "mcounteren traps horizontally in S");
+        @(negedge clk);
+        while (!fault_valid) @(negedge clk);
+        check(fault_pc === 64'h68 && fault_cause === 2 && fault_tval === 64'h30a023f3 &&
+              dut.dp.execute.privilege === PRIV_S, "menvcfg traps horizontally in S");
+        @(negedge clk);
+        while (!fault_valid) @(negedge clk);
+        check(fault_pc === 64'h6c && fault_cause === 9 && fault_tval === 0 &&
+              dut.dp.execute.privilege === PRIV_S && dut.dp.execute.csrs.status[8] === 1'b1,
+              "S-mode ECALL delegates horizontally when medeleg[9]=1");
+        @(negedge clk);
+        while (!fault_valid) @(negedge clk);
+        check(fault_pc === 64'h88 && fault_cause === 2 && fault_tval === 64'h106023f3 &&
+              dut.dp.execute.privilege === PRIV_S && dut.dp.execute.csrs.status[8] === 1'b0,
+              "scounteren traps from U to S");
+        @(negedge clk);
+        while (!fault_valid) @(negedge clk);
+        check(fault_pc === 64'h8c && fault_cause === 2 && fault_tval === 64'h10a023f3 &&
+              dut.dp.execute.privilege === PRIV_S && dut.dp.execute.csrs.status[8] === 1'b0,
+              "senvcfg traps from U to S");
+        @(negedge clk);
+        while (!fault_valid) @(negedge clk);
+        check(fault_pc === 64'h90 && fault_cause === 8 && fault_tval === 0 &&
+              dut.dp.execute.privilege === PRIV_M && dut.dp.execute.csrs.status[12:11] === PRIV_U,
+              "U-mode ECALL traps to M when medeleg[8]=0");
+        check(!bad_store && stores == 6 && ram[0] == 0 && ram[1] == 0 && ram[2] == 64'h204 &&
+              ram[3] == 0 && ram[4] == 0 && ram[5] == 64'h2_0000_0022,
+              "supervisor config/counter WARL-0 and delegated sstatus state");
+    endtask
+
     string waveform, path, summary;
     integer report;
     initial begin
@@ -143,8 +261,21 @@ module tb_zicsr;
         check(!fault_valid && dut.dp.execute.csrs.mscratch == 0, "live reset clears bank and request");
         run_program();
 
+        exercise_control(32'h10200073, 3'b100); // SRET
+        exercise_control(32'h10500073, 3'b010); // WFI
+        exercise_control(32'h12b50073, 3'b001); // SFENCE.VMA x10,x11
+        exercise_control(32'h12000073, 3'b001); // SFENCE.VMA x0,x0
+        exercise_control(32'h18002373, 3'b001); // csrr x6,satp
+        exercise_control(32'h18002073, 3'b001); // csrrs x0,satp,x0
+        exercise_control(32'h18029073, 3'b001); // csrw satp,x5
+        check_illegal_system(32'h120000f3); // SFENCE.VMA with rd=x1
+        check_illegal_system(32'h105000f3); // WFI with rd=x1
+        check_illegal_system(32'h10508073); // WFI with rs1=x1
+        check_illegal_system(32'h10208073); // SRET with rs1=x1
+        run_supervisor_pipeline();
+
         wait (bank_done);
-        check(checked == 74, "completed all pipeline cases");
+        check(checked == 153, "completed all pipeline cases");
         summary = $sformatf("RV64Zicsr: %0d/%0d bank and pipeline checks passed",
             bank_checks + checked - failures - bank_failures, bank_checks + checked);
         if (!$value$plusargs("report=%s", path)) path = "results.txt";

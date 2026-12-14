@@ -47,6 +47,7 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     logic acceptE, csr_access, read_intent, write_intent, illegal, fault_now;
     xword_t csr_operand, csr_result;
     privilege_mode_t privilege, target_mode;
+    supervisor_traps_t supervisor_traps;
     mode_action_t mode_action;
     xword_t target_pc, cause, trap_value;
     logic irq_pending;
@@ -119,7 +120,7 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     csr_unit #(.HART_ID(HART_ID)) csrs (
         .fp_enabled, .frm, .fp_write(fp_state_write), .fp_flags(commit_flags),
         .clk, .reset, .accept(acceptE && csr_access && !irq_pending), .privilege, .mode_action,
-        .irq, .irq_pending, .irq_code,
+        .irq, .irq_pending, .irq_code, .supervisor_traps,
         .trap_pc(e.pc), .trap_cause(cause), .trap_value, .target_mode, .target_pc,
         .addr(e.raw_instr[31:20]), .op(e.csr_op), .read_intent, .write_intent,
         .operand(csr_operand), .old_value(csr_result), .illegal);
@@ -156,7 +157,8 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
         .fp_op(e.fp_op), .data_addr(alu_result),
         .branch_en(e.branch_en), .jump(e.jump), .jalr(e.jalr),
         .acceptE, .zero, .signed_less, .unsigned_less,
-        .privilege, .illegal_instr((csr_access && illegal) || illegal_fp), .irq_pending, .irq_code, .target_pc,
+        .privilege, .supervisor_traps, .illegal_instr((csr_access && illegal) || illegal_fp),
+        .irq_pending, .irq_code, .target_pc,
         .mode_action, .cause, .trap_value, .redirect, .JalrE, .branch_target, .pc_relative);
 
     // Select once before forwarding and writeback. Opcode bit 5 distinguishes LUI from AUIPC.

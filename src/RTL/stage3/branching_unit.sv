@@ -12,6 +12,7 @@ module branching_unit import cpu_pkg::*; (
     input logic branch_en, jump, jalr,
     input logic acceptE, zero, signed_less, unsigned_less,
     input privilege_mode_t privilege,
+    input supervisor_traps_t supervisor_traps,
     input logic illegal_instr, irq_pending,
     input logic [3:0] irq_code,
     input xword_t target_pc,
@@ -82,11 +83,12 @@ module branching_unit import cpu_pkg::*; (
                         cause = 64'd3;
                         tval_source = TVAL_PC;
                     end
-                    // MRET requires M-mode. SRET may execute in S-mode or M-mode.
+                    // In S-mode a set control leaves the illegal-instruction trap in place.
                     INSN_MRET: mode_action = privilege == PRIV_M ? MODE_MRET : MODE_TRAP;
-                    INSN_SRET: mode_action = privilege != PRIV_U ? MODE_SRET : MODE_TRAP;
-                    INSN_WFI, INSN_SFENCE_VMA:
-                        mode_action = privilege != PRIV_U ? MODE_KEEP : MODE_TRAP;
+                    INSN_SRET: if (privilege != PRIV_U && !supervisor_traps.tsr) mode_action = MODE_SRET;
+                    INSN_WFI:  if (privilege != PRIV_U && !supervisor_traps.tw)  mode_action = MODE_KEEP;
+                    INSN_SFENCE_VMA:
+                        if (privilege != PRIV_U && !supervisor_traps.tvm) mode_action = MODE_KEEP;
                     default: ;
                 endcase
             end

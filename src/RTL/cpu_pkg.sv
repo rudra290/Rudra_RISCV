@@ -19,6 +19,10 @@ package cpu_pkg;
     typedef enum logic [1:0] {
         PRIV_U = 2'b00, PRIV_S = 2'b01, PRIV_M = 2'b11
     } privilege_mode_t;
+    // Machine controls for S-mode instructions, in mstatus[22:20] order.
+    typedef struct packed {
+        logic tsr, tw, tvm;
+    } supervisor_traps_t;
     // Synchronous, level-sensitive platform interrupt lines.
     typedef struct packed {
         logic machine_external, machine_software, machine_timer;
@@ -30,10 +34,12 @@ package cpu_pkg;
     typedef enum logic [11:0] {
         CSR_FFLAGS = 12'h001, CSR_FRM = 12'h002, CSR_FCSR = 12'h003,
         CSR_SSTATUS = 12'h100, CSR_SIE = 12'h104, CSR_STVEC = 12'h105,
+        CSR_SCOUNTEREN = 12'h106, CSR_SENVCFG = 12'h10a,
         CSR_SSCRATCH = 12'h140, CSR_SEPC = 12'h141, CSR_SCAUSE = 12'h142, CSR_STVAL = 12'h143,
         CSR_SIP = 12'h144, CSR_SATP = 12'h180,
         CSR_MSTATUS = 12'h300, CSR_MISA = 12'h301, CSR_MEDELEG = 12'h302,
         CSR_MIDELEG = 12'h303, CSR_MIE = 12'h304, CSR_MTVEC = 12'h305,
+        CSR_MCOUNTEREN = 12'h306, CSR_MENVCFG = 12'h30a,
         CSR_MSCRATCH = 12'h340, CSR_MEPC = 12'h341, CSR_MCAUSE = 12'h342, CSR_MTVAL = 12'h343,
         CSR_MIP = 12'h344, CSR_MHARTID = 12'hf14
     } csr_addr_t;
@@ -92,7 +98,7 @@ package cpu_pkg;
         v.inf = special && fraction == 0;
         v.nan = special && fraction != 0;
         v.snan = v.nan && !fraction[51];
-        v.exponent = fp_exp_t'(field == 0 ? 11'd1 : field) - (dbl ? 13'sd1023 : 13'sd127);
+        v.exponent = (field == 0 ? 13'sd1 : fp_exp_t'(field)) - (dbl ? 13'sd1023 : 13'sd127);
         v.sig = {field != 0, fraction};
         return v;
     endfunction

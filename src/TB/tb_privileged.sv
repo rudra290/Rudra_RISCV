@@ -53,7 +53,7 @@ module tb_privileged;
         dut.instrmem.instr_ram[0] = 32'h00000013;
         repeat (6) @(negedge clk);
         word_from_image = dut.instrmem.instr_ram[source_pc >> 2];
-        dut.instrmem.instr_ram[SLOT[10:2]] = word_from_image;
+        dut.instrmem.instr_ram[SLOT[11:2]] = word_from_image;
         seed_word(0, {20'b0, setup_pc});
         seed_word(64, INITIAL_MEMORY[31:0]);
         seed_word(68, INITIAL_MEMORY[63:32]);
@@ -96,7 +96,7 @@ module tb_privileged;
         cpu_pkg::privilege_mode_t origin, destination;
         logic previous_ie;
     } trap_case_t;
-    localparam trap_case_t TRAPS[20] = '{
+    localparam trap_case_t TRAPS[22] = '{
         '{'h38,0,11,cpu_pkg::PRIV_M,cpu_pkg::PRIV_M,0},
         '{'h3c,0, 3,cpu_pkg::PRIV_M,cpu_pkg::PRIV_M,0},
         '{'h44,1,11,cpu_pkg::PRIV_M,cpu_pkg::PRIV_M,1},
@@ -116,12 +116,14 @@ module tb_privileged;
         '{'hd8,0, 2,cpu_pkg::PRIV_U,cpu_pkg::PRIV_S,0},
         '{'hdc,0, 2,cpu_pkg::PRIV_U,cpu_pkg::PRIV_S,0},
         '{'he0,0, 8,cpu_pkg::PRIV_U,cpu_pkg::PRIV_S,0},
-        '{'he4,0, 3,cpu_pkg::PRIV_U,cpu_pkg::PRIV_S,0}
+        '{'he4,0, 3,cpu_pkg::PRIV_U,cpu_pkg::PRIV_S,0},
+        '{'he8,0, 4,cpu_pkg::PRIV_U,cpu_pkg::PRIV_S,0},
+        '{'hec,0, 6,cpu_pkg::PRIV_U,cpu_pkg::PRIV_S,0}
     };
 
-    task automatic verify_trap(input trap_case_t expected);
+    task automatic verify_trap(input trap_case_t expected, input bit use_vectors);
         logic to_s;
-        logic [63:0] epc, cause, tval, expected_tval, status;
+        logic [63:0] epc, cause, tval, expected_tval, status, handler_pc;
         logic [1:0] previous_mode;
         logic ie, previous_ie;
         to_s = expected.destination == cpu_pkg::PRIV_S;
@@ -139,27 +141,40 @@ module tb_privileged;
             previous_mode = status[12:11];
             {previous_ie, ie} = {status[7],status[3]};
         end
+        handler_pc = to_s ? 64'h180 : 64'h140;
+        if (use_vectors) begin
+            handler_pc = to_s ? 64'h33c : 64'h2fc;
+            if (expected.is_irq) handler_pc += 4 * 64'(expected.code);
+        end
         expected_tval = 0;
-        if (!expected.is_irq && expected.code == 3) expected_tval = 64'(expected.pc);
-        if (!expected.is_irq && expected.code == 2)
-            expected_tval = 64'(dut.instrmem.instr_ram[expected.pc[10:2]]);
+        if (!expected.is_irq) begin
+            case (expected.code)
+                2: expected_tval = 64'(dut.instrmem.instr_ram[expected.pc[11:2]]);
+                3: expected_tval = 64'(expected.pc);
+                4: expected_tval = 2; // FLW address
+                6: expected_tval = 6; // FSW address
+                default: ;
+            endcase
+        end
+        if (dut.PC !== handler_pc)
+            $fatal(1, "Trap at %h expected handler %h, got %h", expected.pc, handler_pc, dut.PC);
         if (!(epc === 64'(expected.pc) && cause === {expected.is_irq,59'd0,expected.code} &&
               tval === expected_tval && previous_mode === expected.origin &&
               ie === 0 && previous_ie === expected.previous_ie &&
               dut.rvcpu.dp.execute.privilege === expected.destination &&
-              dut.PC === (to_s ? 64'h180 : 64'h140) &&
               dut.fault_pc === epc && dut.fault_cause === cause && dut.fault_tval === tval))
             $fatal(1, "Trap expected PC=%h cause=%d interrupt=%b, observed EPC=%h cause=%h status=%h",
                    expected.pc, expected.code, expected.is_irq, epc, cause, status);
     endtask
 
-    task automatic run_transitions;
+    task automatic run_transitions(input bit use_vectors);
         int traps, stores;
         bit injected;
         @(negedge clk);
         reset = 1;
         irq = '1;
         $readmemh("Output/modes_test.hex", dut.instrmem.instr_ram);
+        if (use_vectors) dut.instrmem.instr_ram[0] = 32'h20000067; // jalr x0, vectored_start(x0)
         repeat (2) @(negedge clk);
         reset = 0;
         traps = 0;
@@ -176,7 +191,7 @@ module tb_privileged;
             end
             if (dut.fault_valid) begin
                 if (traps >= $size(TRAPS)) $fatal(1, "Unexpected extra trap");
-                verify_trap(TRAPS[traps]);
+                verify_trap(TRAPS[traps], use_vectors);
                 if (TRAPS[traps].is_irq) begin
                     case (TRAPS[traps].code)
                         11: irq.machine_external = 0;

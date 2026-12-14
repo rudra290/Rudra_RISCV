@@ -9,7 +9,8 @@ _start:
     csrw    mtvec, t0
     la      t0, s_handler
     csrw    stvec, t0
-    li      t0, 0x10c             # Delegate illegal, breakpoint and U ECALL.
+setup:
+    li      t0, 0x15d             # Delegate misalignment, illegal, breakpoint and U ECALL.
     csrw    medeleg, t0
     li      t0, 0x222
     csrw    mideleg, t0
@@ -21,7 +22,7 @@ _start:
     .org 0x40
     csrsi   mstatus, 8            # Next PC must be retried after MEI, MSI, MTI.
 m_resume:
-    li      t0, 0x800             # Return to S with MIE cleared.
+    li      t0, 0x2800            # Return to S with MIE cleared and FS Initial.
     csrw    mstatus, t0
     la      t0, s_start
     csrw    mepc, t0
@@ -38,7 +39,8 @@ s_resume:
     wfi                           # Legal with no pending source. Must resume.
     la      t0, u_start
     csrw    sepc, t0
-    csrw    sstatus, zero         # Return to U with SIE clear.
+    li      t0, 0x2000
+    csrw    sstatus, t0           # Clear SPP and SPIE, preserving FS Initial.
     sret
     j       fail
     .org 0xc0
@@ -53,6 +55,8 @@ u_start:
     .word   0x102000f3            # SRET with a nonzero rd is reserved.
     ecall
     ebreak
+    flw     ft0, 2(zero)          # Delegated misaligned load and store.
+    fsw     ft0, 6(zero)
     sw      t2, 4(zero)           # End signature.
     j       .
 fail:
@@ -83,3 +87,31 @@ s_irq:
     csrci   sip, 2                # Acknowledge supervisor software interrupt.
 s_return:
     sret
+
+    # Alternate entry for the same program with vectored trap delivery.
+    .org 0x200
+vectored_start:
+    la      t0, m_vectors+1
+    csrw    mtvec, t0
+    la      t0, s_vectors+1
+    csrw    stvec, t0
+    j       setup
+
+    # Bases near a carry boundary distinguish addition from bitwise OR.
+    .org 0x2fc
+m_vectors:
+    j       m_handler             # Synchronous exception
+    .org 0x2fc + 4*3
+    j       m_handler             # MSI
+    .org 0x2fc + 4*7
+    j       m_handler             # MTI
+    .org 0x2fc + 4*11
+    j       m_handler             # MEI
+    .org 0x33c
+s_vectors:
+    j       s_handler             # Synchronous exception
+    j       s_handler             # SSI
+    .org 0x33c + 4*5
+    j       s_handler             # STI
+    .org 0x33c + 4*9
+    j       s_handler             # SEI

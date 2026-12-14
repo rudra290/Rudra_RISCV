@@ -9,6 +9,7 @@ module tb_csr_bank import cpu_pkg::*; (input logic clk, output bit done, output 
     privilege_mode_t privilege;
     xword_t operand, old_value;
     privilege_mode_t unused_target_mode;
+    supervisor_traps_t unused_supervisor_traps;
     xword_t unused_target_pc;
     logic unused_irq_pending, unused_fp_enabled;
     funct3_t unused_frm;
@@ -16,17 +17,19 @@ module tb_csr_bank import cpu_pkg::*; (input logic clk, output bit done, output 
     csr_unit #(.HART_ID(HART)) bank (.irq('0), .irq_pending(unused_irq_pending), .irq_code(unused_irq_code), .clk, .reset, .accept, .privilege, .addr,
         .fp_enabled(unused_fp_enabled), .fp_write(1'b0), .fp_flags('0), .frm(unused_frm),
         .mode_action(MODE_KEEP), .trap_pc('0), .trap_value('0), .trap_cause('0),
-        .target_mode(unused_target_mode), .target_pc(unused_target_pc),
+        .target_mode(unused_target_mode), .target_pc(unused_target_pc), .supervisor_traps(unused_supervisor_traps),
         .op(CSR_WRITE), .read_intent(1'b1), .write_intent, .operand, .old_value, .illegal);
 
     // Independent numeric addresses, writable masks and fixed readback bits.
     typedef struct packed {logic [11:0] addr; xword_t mask, fixed_bits;} row_t;
-    localparam row_t MAP[21] = '{
-        '{12'h100, 'h6122, 64'd2 << 32}, '{12'h104, 'h222, 0}, '{12'h105, ~64'd3, 0},
+    localparam row_t MAP[25] = '{
+        '{12'h100, 'h6122, 64'd2 << 32}, '{12'h104, 'h222, 0}, '{12'h105, ~64'd2, 0},
+        '{12'h106, 0, 0}, '{12'h10a, 0, 0},
         '{12'h140, '1, 0}, '{12'h141, ~64'd1, 0}, '{12'h142, '1, 0},
         '{12'h143, '1, 0}, '{12'h144, 2, 0}, '{12'h180, 0, 0},
-        '{12'h300, 'h79aa, 64'd10 << 32}, '{12'h301, 0, 0}, '{12'h302, 'h30c, 0},
-        '{12'h303, 'h222, 0}, '{12'h304, 'haaa, 0}, '{12'h305, ~64'd3, 0},
+        '{12'h300, 'h7079aa, 64'd10 << 32}, '{12'h301, 0, 0}, '{12'h302, 'h35d, 0},
+        '{12'h303, 'h222, 0}, '{12'h304, 'haaa, 0}, '{12'h305, ~64'd2, 0},
+        '{12'h306, 0, 0}, '{12'h30a, 0, 0},
         '{12'h340, '1, 0}, '{12'h341, ~64'd1, 0}, '{12'h342, '1, 0},
         '{12'h343, '1, 0}, '{12'h344, 'h222, 0}, '{12'hf14, 0, HART}
     };
@@ -89,6 +92,7 @@ module tb_csr_bank import cpu_pkg::*; (input logic clk, output bit done, output 
             write_intent = 0;
             privilege = PRIV_M;
             next_value = (operand & row.mask) | row.fixed_bits;
+            if (row.addr inside {12'h105, 12'h305} && operand[1]) next_value[1:0] = 0;
             if (row.addr == 12'h300 && operand[12:11] == 2) next_value[12:11] = expected[12:11];
             if (row.addr inside {12'h100, 12'h300}) next_value[63] = next_value[14:13] == 2'b11;
             // Only zero among the sweep patterns is a supported cause.
@@ -114,11 +118,17 @@ module tb_csr_bank import cpu_pkg::*; (input logic clk, output bit done, output 
         end
         clear_bank();
         write_value(12'h300, '1);
+        expect_value(12'h100, 64'h8000_0002_0000_6122);
         write_value(12'h100, 0);
-        expect_value(12'h300, 64'ha_0000_1888);
+        expect_value(12'h300, 64'ha_0070_1888);
         write_value(12'h300, 'h1002); // Reserved MPP preserves previous MPP.
         expect_value(12'h300, 64'ha_0000_1802);
         expect_value(12'h100, 64'h2_0000_0002);
+
+        write_value(12'h305, 64'h1_0000_00fd);
+        write_value(12'h105, 64'h2_0000_003d);
+        expect_value(12'h305, 64'h1_0000_00fd);
+        expect_value(12'h105, 64'h2_0000_003d);
 
         write_value(12'h304, 'haaa);
         write_value(12'h344, 2);
@@ -155,7 +165,29 @@ module tb_csr_bank import cpu_pkg::*; (input logic clk, output bit done, output 
         expect_value(12'h342, 64'h8000_0000_0000_000b);
         write_value(12'h180, 64'h8000_0000_0000_0123);
         expect_value(12'h180, 0);
-        check(checked == 961, "completed all bank cases");
+
+        clear_bank();
+        write_value(12'h300, 64'h7 << 20); // TSR, TW, TVM
+        #1;
+        check(unused_supervisor_traps === 3'b000, "M bypasses TSR/TW/TVM");
+        expect_value(12'h180, 0);
+        privilege = PRIV_S;
+        #1;
+        check(unused_supervisor_traps === 3'b111, "S exposes TSR/TW/TVM");
+        addr = 12'h180;
+        write_intent = 0;
+        #1;
+        check(illegal, "TVM blocks satp read in S");
+        write_intent = 1;
+        #1;
+        check(illegal, "TVM blocks satp write in S");
+        expect_value(12'h106, 0);
+        expect_value(12'h10a, 0);
+        privilege = PRIV_U;
+        #1;
+        check(unused_supervisor_traps === 3'b000, "U clears supervisor_traps");
+
+        check(checked == 1132, "completed all bank cases");
         done = 1;
     end
 endmodule

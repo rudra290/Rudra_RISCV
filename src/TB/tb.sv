@@ -6,6 +6,7 @@
 module tb #(parameter bit MODES_ONLY = 0);
     string waveform_path;
     logic rv64i_done, rv64i_passed;
+    bit privilege_cases_done;
     tb_rv64i rv64i(rv64i_done, rv64i_passed);
 
     tb_machine machine_mode();
@@ -41,20 +42,20 @@ module tb #(parameter bit MODES_ONLY = 0);
         if (MODES_ONLY) begin
             if (priv.checks != 5 || priv.failures != 0)
                 finish_suite(0, $sformatf("%0d of %0d M/S/U privileged cases failed", priv.failures, priv.checks));
-            priv.run_transitions();
-            finish_suite(1, "5 privileged instruction cases and 20 ordered M/S/U traps passed");
-        end
-        hypervisor.run();
-        svinval.run();
-        smrnmi.run();
-        smctr.run();
+            privilege_cases_done = 1;
+        end else begin
+            hypervisor.run();
+            svinval.run();
+            smrnmi.run();
+            smctr.run();
 
-        wait (rv64i_done);
-        if (rv64i_passed && priv.checks == 34 && priv.failures == 0)
-            finish_suite(1, $sformatf("PASS: %0d RV64I checks and 34 privileged execution cases", rv64i.score.checked));
-        else
-            finish_suite(0, $sformatf("FAIL: RV64I passed=%b, privileged execution cases=%0d, failed=%0d",
-                                     rv64i_passed, priv.checks, priv.failures));
+            wait (rv64i_done);
+            if (rv64i_passed && priv.checks == 34 && priv.failures == 0)
+                finish_suite(1, $sformatf("PASS: %0d RV64I checks and 34 privileged execution cases", rv64i.score.checked));
+            else
+                finish_suite(0, $sformatf("FAIL: RV64I passed=%b, privileged execution cases=%0d, failed=%0d",
+                                         rv64i_passed, priv.checks, priv.failures));
+        end
     end
 
     initial begin

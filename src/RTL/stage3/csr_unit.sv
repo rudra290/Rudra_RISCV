@@ -8,6 +8,7 @@ module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     output funct3_t frm,
     output logic fp_enabled,
     input privilege_mode_t privilege,
+    output supervisor_traps_t supervisor_traps,
     input mode_action_t mode_action,
     input xword_t trap_pc, trap_cause, trap_value,
     output privilege_mode_t target_mode,
@@ -25,11 +26,12 @@ module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     // SIE/SPIE/SPP are shared with sstatus. MIE/MPIE/MPP are machine-only.
     localparam xword_t FS_MASK = 64'h6000;
     localparam xword_t SSTATUS_MASK = 64'h122 | FS_MASK;
-    localparam xword_t MSTATUS_MASK = SSTATUS_MASK | 64'h1888;
+    localparam xword_t MSTATUS_MASK = SSTATUS_MASK | 64'h1888 | (64'h7 << 20);
     localparam xword_t UXL64 = 64'd2 << 32, SXL64 = 64'd2 << 34;
     localparam xword_t SSIP = 64'd1 << 1;
     localparam xword_t S_IRQS = 64'h222, M_IRQS = 64'h888;
-    localparam xword_t DELEG_EXCEPTIONS = 64'h30c; // illegal, breakpoint, U/S ECALL
+    // Misaligned instruction/load/store, illegal instruction, breakpoint and U/S ECALL.
+    localparam xword_t DELEG_EXCEPTIONS = 64'h35d;
 
     xword_t status, medeleg, mideleg, mie, mip;
     xword_t mtvec, mscratch, mepc, mcause, mtval;
@@ -40,6 +42,8 @@ module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     assign frm = fcsr[7:5];
     xword_t dirty_summary;
     assign fp_enabled = status[14:13] != 0;
+    // M bypasses these controls. U is restricted by the usual privilege checks.
+    assign supervisor_traps = privilege == PRIV_S ? status[22:20] : '0;
     assign dirty_summary = status[14:13] == 2'b11 ? 64'd1 << 63 : '0;
 
     xword_t pending, enabled, machine_irqs, supervisor_irqs, eligible;
@@ -96,7 +100,12 @@ module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
             CSR_MTVAL:    visible = mtval;
             CSR_STVAL:    visible = stval;
             CSR_MHARTID:  visible = HART_ID;
-            CSR_MISA, CSR_SATP: visible = '0;
+            CSR_MISA, CSR_MCOUNTEREN, CSR_MENVCFG,
+            CSR_SCOUNTEREN, CSR_SENVCFG: visible = '0;
+            CSR_SATP: begin
+                visible = '0; // Bare addressing has no writable fields.
+                present = !supervisor_traps.tvm;
+            end
             default: begin
                 present = 1'b0;
                 visible = '0;
@@ -127,17 +136,25 @@ module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
         return value inside {0, 2, 3, 4, 6, 8, 9, 11};
     endfunction
 
+    // Reserved modes select Direct while preserving the supplied base.
+    xword_t next_vector, trap_vector;
+    assign next_vector = {candidate[63:2], 1'b0, candidate[1:0] == 2'b01};
+
     // A trap originating in M always stays in M, regardless of delegation.
     logic trap_to_s;
     assign trap_to_s = privilege != PRIV_M &&
                        (trap_cause[63] ? mideleg[trap_cause[5:0]] : medeleg[trap_cause[5:0]]);
+    assign trap_vector = trap_to_s ? stvec : mtvec;
     always_comb begin
         target_mode = privilege;
         target_pc = '0;
         case (mode_action)
             MODE_TRAP: begin
                 target_mode = trap_to_s ? PRIV_S : PRIV_M;
-                target_pc = trap_to_s ? stvec : mtvec;
+                // Only interrupts use the four-byte slots in a vectored table.
+                target_pc = {trap_vector[63:2], 2'b00};
+                if (trap_cause[63] && trap_vector[1:0] == 2'b01)
+                    target_pc = target_pc + (xword_t'(trap_cause[3:0]) << 2);
             end
             MODE_MRET: begin
                 target_mode = privilege_mode_t'(status[12:11]);
@@ -215,8 +232,8 @@ module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
                 CSR_SIE:      mie <= (mie & ~mideleg) | (candidate & mideleg);
                 CSR_MIP:      mip <= candidate & S_IRQS;
                 CSR_SIP:      mip <= (mip & ~(mideleg & SSIP)) | (candidate & mideleg & SSIP);
-                CSR_MTVEC:    mtvec <= {candidate[63:2], 2'b00};
-                CSR_STVEC:    stvec <= {candidate[63:2], 2'b00};
+                CSR_MTVEC:    mtvec <= next_vector;
+                CSR_STVEC:    stvec <= next_vector;
                 CSR_MSCRATCH: mscratch <= candidate;
                 CSR_SSCRATCH: sscratch <= candidate;
                 CSR_MEPC:     mepc <= {candidate[63:1], 1'b0};

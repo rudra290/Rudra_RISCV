@@ -77,3 +77,8 @@ Project roadmap and milestone tracker for **Rudra_RISCV** (a 5-stage pipelined 6
   - FDIV.S and FSQRT.S share an iterative unit and feed the existing pipeline for rounding and writeback.
   - All 30 instructions respect runtime FS control. Misaligned FLW and FSW trap before modifying architectural state.
   - Verified both builds, all rounding modes, flags, mixed dependencies, interrupts and reset. See the [SoftFloat cross-check and pre-layout timing results](Docs/RV64F.md#verification).
+
+- [x] **Internal S-extension trap controls, vectored traps, and configuration CSRs**
+  - Added `mstatus` `TSR`[22], `TW`[21], and `TVM`[20] trap controls for S-mode `SRET`, `WFI`, `SFENCE.VMA`, and `satp` accesses (with M-mode bypass).
+  - Added Direct (`0`) and Vectored (`1`) trap vector support for `mtvec` and `stvec`, expanded `medeleg` to `0x35d`, and added `scounteren` (`0x106`), `senvcfg` (`0x10A`), `mcounteren` (`0x306`), and `menvcfg` (`0x30A`) as WARL-zero CSRs (virtual memory/`satp` translation deferred to the upcoming MMU milestone).
+  - Verified with Verilator lint, `uv run sim RV64Zicsr`, `uv run sim MODES` (Direct and Vectored replays), and full regressions.
