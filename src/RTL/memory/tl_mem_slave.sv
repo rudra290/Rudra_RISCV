@@ -27,6 +27,11 @@ module tl_mem_slave import tl_pkg::*; #(
 
     // Elastic stages retain responses during D backpressure. LATENCY=0
     // couples both handshakes and permits a same-cycle reply.
+    if (LATENCY == 0) begin : combinational
+        // Keep the same port list when no response registers are generated.
+        logic unused_clk;
+        assign unused_clk = clk;
+    end
     logic valid [0:LATENCY], ready [0:LATENCY];
     d_t payload [0:LATENCY];
     assign valid[0] = req.a_valid && !reset;
