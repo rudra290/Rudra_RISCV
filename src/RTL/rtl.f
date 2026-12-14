@@ -4,6 +4,7 @@
 # Compile from src/RTL
 cpu_pkg.sv
 tilelink/tl_pkg.sv
+tilelink/tl_interconnect.sv
 common/fifo.sv
 memory/tl_mem_slave.sv
 memory/instr_rom.sv

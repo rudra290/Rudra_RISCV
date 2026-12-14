@@ -26,3 +26,4 @@
 ../TB/tb_rv64d.sv
 ../TB/tb_bpu.sv
 ../TB/tb_tl_memory.sv
+../TB/tb_tl_xbar.sv
