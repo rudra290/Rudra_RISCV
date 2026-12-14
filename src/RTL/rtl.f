@@ -17,6 +17,7 @@ stage1/instr_mem.sv
 stage1/reset_ff.sv
 stage1/branch_predictor.sv
 stage1/tl_ifetch_master.sv
+stage1/instruction_aligner.sv
 stage1/fetch_stage.sv
 stage2/alu_decoder.sv
 stage2/controller.sv
