@@ -28,3 +28,4 @@
 ../TB/tb_tl_memory.sv
 ../TB/tb_tl_xbar.sv
 ../TB/tb_tl_align.sv
+../TB/tb_tl_fetch.sv

@@ -1,0 +1,59 @@
+// SPDX-FileCopyrightText: 2026 Rudra Patel
+// SPDX-License-Identifier: BSD-3-Clause
+
+`timescale 1ns/1ns
+module tb_tl_fetch;
+    import tl_pkg::*;
+    bit clk, reset = 1, stall = 1, redirect;
+    always #5 clk = !clk;
+    tl_h2d_t req;
+    tl_d2h_t rsp;
+    logic valid;
+    cpu_pkg::fetch_t item;
+    fetch_stage dut (.clk, .reset, .StallF(stall), .redirect, .redirect_target(64'h102),
+        .i_req(req), .i_rsp(rsp), .bpu_update('0), .fetch_valid(valid), .fetch_data(item));
+
+    task automatic accept_read(input logic [63:0] addr, output a_t accepted);
+        while (!req.a_valid) @(negedge clk);
+        assert (req.a.address == addr && req.a.opcode == Get && req.a.mask == '1);
+        accepted = req.a;
+        rsp.a_ready = 1;
+        @(negedge clk);
+        rsp.a_ready = 0;
+    endtask
+    task automatic respond(input a_t a, input logic [63:0] data, input bit denied);
+        rsp.d = reply(a, data, denied);
+        rsp.d_valid = 1;
+        @(negedge clk);
+        assert (req.d_ready);
+        rsp.d_valid = 0;
+    endtask
+
+    a_t first, wrong_path;
+    initial begin
+        rsp = '0;
+        @(negedge clk);
+        reset = 0;
+        @(negedge clk);
+        accept_read(0, first);
+        respond(first, 64'h0001_0001_0001_0001, 0);
+        repeat (5) @(negedge clk);
+        assert (valid && item.pc == 0 && dut.buffer.ring.count == 4);
+        accept_read(8, wrong_path);
+        redirect = 1;
+        @(negedge clk);
+        redirect = 0;
+        stall = 0;
+        assert (!valid);
+        respond(wrong_path, 0, 1);
+        accept_read('h100, first);
+        respond(first, 64'h0001_12300093_0001, 0);
+        @(negedge clk);
+        assert (valid && item.pc == 'h102 && item.instr == 'h12300093 && !item.fetch_fault);
+        @(negedge clk);
+        assert (valid && item.pc == 'h106 && item.pc4 == 'h108);
+        $display("PASS full FIFO redirect and late denied response");
+        $finish;
+    end
+    initial #2000 $fatal(1, "Fetch timeout");
+endmodule
