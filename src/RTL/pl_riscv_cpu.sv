@@ -19,8 +19,11 @@ module pl_riscv_cpu import cpu_pkg::*; #(
     output xword_t fault_pc, fault_cause, fault_tval,
     input irq_inputs_t irq
 );
-    logic [31:0] Instr;
-    logic [63:0] PC;
+    tl_pkg::tl_h2d_t i_req;
+    tl_pkg::tl_d2h_t i_rsp;
+    logic [63:0] rom_data;
+    logic rom_mapped;
+    logic [7:0] unused_mask;
     logic [63:0] DataAdr_cpu, WriteData_cpu;
     funct3_t Store, funct3;
     logic        MemWrite_cpu;
@@ -30,7 +33,10 @@ module pl_riscv_cpu import cpu_pkg::*; #(
 
     riscv_cpu #(.RESET_PC(RESET_PC), .HART_ID(HART_ID), .ENABLE_BPU(ENABLE_BPU)) rvcpu (
         .MemWriteM(MemWrite_cpu), .Mem_WrAddr(DataAdr_cpu), .Mem_WrData(WriteData_cpu), .*);
-    instr_mem #(.PROGRAM_IMAGE(PROGRAM_IMAGE)) instrmem (.instr_addr(PC), .instr(Instr));
+    instr_rom #(.PROGRAM_IMAGE(PROGRAM_IMAGE)) instrmem (
+        .address(i_req.a.address), .data(rom_data), .mapped(rom_mapped));
+    tl_mem_slave #(.READ_ONLY(1)) imem (
+        .clk, .reset, .req(i_req), .rsp(i_rsp), .mapped(rom_mapped), .data(rom_data), .write_mask(unused_mask));
     data_mem datamem (.clk, .wr_en(MemWrite), .funct3(Store), .wr_addr(DataAdr),
                       .wr_data(WriteData), .rd_data_mem(ReadData));
 

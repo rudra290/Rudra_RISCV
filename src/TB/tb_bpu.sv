@@ -95,20 +95,16 @@ module tb_bpu;
     logic cpu_reset = 1'b1;
     logic [31:0] rom [0:31];
 
-    function automatic logic [31:0] fetch_rom(input xword_t addr);
-        logic [4:0] word_idx, next_idx;
-        logic [15:0] lo, hi;
-        word_idx = addr[6:2];
-        next_idx = word_idx + 5'(addr[1]);
-        hi = rom[word_idx][31:16];
-        lo = rom[next_idx][15:0];
-        return addr[1] ? {lo, hi} : {hi, lo};
+    tl_pkg::tl_h2d_t i_bpu, i_nobpu;
+    tl_pkg::tl_d2h_t ir_bpu, ir_nobpu;
+    function automatic tl_pkg::tl_d2h_t fetch_rom(input tl_pkg::tl_h2d_t req);
+        logic [3:0] idx;
+        idx = req.a.address[6:3];
+        return '{a_ready: 1, d_valid: req.a_valid, d: tl_pkg::reply(req.a,
+                 {rom[{idx,1'b1}], rom[{idx,1'b0}]}, 0)};
     endfunction
-
-    xword_t pc_bpu, pc_nobpu;
-    logic [31:0] instr_bpu, instr_nobpu;
-    assign instr_bpu   = fetch_rom(pc_bpu);
-    assign instr_nobpu = fetch_rom(pc_nobpu);
+    assign ir_bpu = fetch_rom(i_bpu);
+    assign ir_nobpu = fetch_rom(i_nobpu);
 
     logic mw_bpu, mw_nobpu;
     xword_t addr_bpu, addr_nobpu, wdata_bpu, wdata_nobpu;
@@ -122,7 +118,7 @@ module tb_bpu;
     irq_inputs_t irq_bpu = '0, irq_nobpu = '0;
 
     riscv_cpu #(.RESET_PC(64'h0), .ENABLE_BPU(1'b1)) cpu_bpu (
-        .clk, .reset(cpu_reset), .PC(pc_bpu), .Instr(instr_bpu),
+        .clk, .reset(cpu_reset), .i_req(i_bpu), .i_rsp(ir_bpu),
         .MemWriteM(mw_bpu), .Mem_WrAddr(addr_bpu), .Mem_WrData(wdata_bpu),
         .ReadData(rdata_bpu), .Result(), .funct3(), .PCW(), .ALUResultW(), .WriteDataW(),
         .fault_valid(fv_bpu), .fault_pc(fpc_bpu), .fault_cause(fcause_bpu), .fault_tval(ftval_bpu),
@@ -130,7 +126,7 @@ module tb_bpu;
     );
 
     riscv_cpu #(.RESET_PC(64'h0), .ENABLE_BPU(1'b0)) cpu_nobpu (
-        .clk, .reset(cpu_reset), .PC(pc_nobpu), .Instr(instr_nobpu),
+        .clk, .reset(cpu_reset), .i_req(i_nobpu), .i_rsp(ir_nobpu),
         .MemWriteM(mw_nobpu), .Mem_WrAddr(addr_nobpu), .Mem_WrData(wdata_nobpu),
         .ReadData(rdata_nobpu), .Result(), .funct3(), .PCW(), .ALUResultW(), .WriteDataW(),
         .fault_valid(fv_nobpu), .fault_pc(fpc_nobpu), .fault_cause(fcause_nobpu), .fault_tval(ftval_nobpu),

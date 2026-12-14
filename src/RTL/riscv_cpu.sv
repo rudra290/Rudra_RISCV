@@ -9,8 +9,8 @@ module riscv_cpu import cpu_pkg::*; #(
     parameter bit ENABLE_BPU = 1'b1
 ) (
     input logic clk, reset,
-    output logic [63:0] PC,
-    input logic [31:0] Instr,
+    output tl_pkg::tl_h2d_t i_req,
+    input tl_pkg::tl_d2h_t i_rsp,
     output logic MemWriteM,
     output logic [63:0] Mem_WrAddr, Mem_WrData,
     input logic [63:0] ReadData,

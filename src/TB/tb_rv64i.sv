@@ -38,7 +38,7 @@ module tb_rv64i(output logic done, output logic passed);
         passed = 0;
         reset = 1;
         Ext_MemWrite = 0; Ext_DataAdr = 64'b0; Ext_WriteData = 64'b0; #10;
-        if (uut.PC !== BOOT_PC) $fatal(1, "Expected boot ROM at reset, got PC %h", uut.PC);
+        if (uut.rvcpu.dp.fetch.PC !== BOOT_PC) $fatal(1, "Expected boot ROM at reset, got PC %h", uut.rvcpu.dp.fetch.PC);
         reset = 0;
     end
 

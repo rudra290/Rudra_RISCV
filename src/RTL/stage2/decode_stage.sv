@@ -3,7 +3,7 @@
 
 `timescale 1ns/1ns
 module decode_stage import cpu_pkg::*; (
-    input logic clk, StallD, FlushD,
+    input logic clk, StallD, FlushD, fetch_valid,
     input fetch_t fetch_data,
     input decode_t ctrl,
     input alu_fn_t alu_fn,
@@ -23,7 +23,7 @@ module decode_stage import cpu_pkg::*; (
 
     // Flush takes priority when a redirect coincides with a decode stall.
     fifo #(.T(fetch_t), .DEPTH(1)) fetch_decode (
-        .clk, .flush(FlushD), .in_valid(!StallD), .in_ready(unused_ready), .in_data(fetch_data),
+        .clk, .flush(FlushD), .in_valid(fetch_valid && !StallD), .in_ready(unused_ready), .in_data(fetch_data),
         .out_ready(!StallD), .out_valid(validD), .out_data(d));
 
     compressed_decoder expand (.instr(d.instr), .expanded(decoded));

@@ -36,7 +36,7 @@ module tb_rv64i_sim;
     end
 
     initial begin
-        #3000;
+        #30000; // Allow stalls and cold redirect refills.
         finish_run(0, "integer execution checks timed out");
     end
 endmodule

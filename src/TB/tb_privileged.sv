@@ -68,7 +68,7 @@ module tb_privileged;
         while (!reported && cycles < 200) begin
             @(negedge clk);
             cycles = cycles + 1;
-            if (dut.PC === {52'b0, SLOT} && dut.Instr === expected_word)
+            if (dut.rvcpu.dp.fetch.PC === {52'b0, SLOT} && dut.rvcpu.dp.fetch.valid && dut.rvcpu.dp.fetch.instr === expected_word)
                 fetched = 1;
             if (pc_w === {52'b0, REPORT} && dut.rvcpu.dp.w.wb.reg_write === 1'b1 &&
                 dut.rvcpu.dp.w.wb.rd === 5'd31)
@@ -156,8 +156,8 @@ module tb_privileged;
                 default: ;
             endcase
         end
-        if (dut.PC !== handler_pc)
-            $fatal(1, "Trap at %h expected handler %h, got %h", expected.pc, handler_pc, dut.PC);
+        if (dut.rvcpu.dp.fetch.PC !== handler_pc)
+            $fatal(1, "Trap at %h expected handler %h, got %h", expected.pc, handler_pc, dut.rvcpu.dp.fetch.PC);
         if (!(epc === 64'(expected.pc) && cause === {expected.is_irq,59'd0,expected.code} &&
               tval === expected_tval && previous_mode === expected.origin &&
               ie === 0 && previous_ie === expected.previous_ie &&

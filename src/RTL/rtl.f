@@ -13,7 +13,6 @@ common/adder.sv
 common/mux2.sv
 common/mux3.sv
 common/mux4.sv
-stage1/instr_mem.sv
 stage1/reset_ff.sv
 stage1/branch_predictor.sv
 stage1/tl_ifetch_master.sv

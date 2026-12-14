@@ -17,22 +17,29 @@ module tb_zicsr;
     tb_csr_bank bank_test (.clk, .done(bank_done), .checked(bank_checks), .failures(bank_failures));
 
     logic reset = 1;
-    logic [31:0] instruction;
     xword_t pc, address, store_data, read_data;
     logic mem_write, fault_valid;
     xword_t fault_pc, fault_cause, fault_tval;
     int unsigned base_word;
     xword_t image_pc;
     // Each fault case maps one program segment to PC zero. Boot uses its own address.
-    assign image_pc = pc < BOOT_PC ? pc + (xword_t'(base_word) << 2) : pc;
-    instr_mem #(.PROGRAM_IMAGE("Output/zicsr_test.hex")) instrmem (
-        .instr_addr(image_pc), .instr(instruction));
+    assign pc = dut.dp.fetch.PC;
+    assign image_pc = i_req.a.address < BOOT_PC ?
+                      i_req.a.address + (xword_t'(base_word) << 2) : i_req.a.address;
+    tl_pkg::tl_h2d_t i_req;
+    tl_pkg::tl_d2h_t i_rsp;
+    logic [63:0] rom_data;
+    logic mapped;
+    instr_rom #(.PROGRAM_IMAGE("Output/zicsr_test.hex")) instrmem (
+        .address(image_pc), .data(rom_data), .mapped);
+    tl_mem_slave #(.READ_ONLY(1), .LATENCY(0)) rom (
+        .clk, .reset, .req(i_req), .rsp(i_rsp), .mapped, .data(rom_data), .write_mask());
     xword_t ram[10];
     assign read_data = address < 80 ? ram[address[6:3]] : '0;
     funct3_t size_code;
     xword_t unused_result, unused_pc_w, unused_alu, unused_data_w;
     riscv_cpu #(.RESET_PC(BOOT_PC), .HART_ID(HART)) dut (.irq('0),
-        .clk, .reset, .PC(pc), .Instr(instruction), .MemWriteM(mem_write),
+        .clk, .reset, .i_req, .i_rsp, .MemWriteM(mem_write),
         .Mem_WrAddr(address), .Mem_WrData(store_data), .ReadData(read_data), .funct3(size_code),
         .fault_valid, .fault_pc, .fault_cause, .fault_tval,
         .Result(unused_result), .PCW(unused_pc_w), .ALUResultW(unused_alu), .WriteDataW(unused_data_w));

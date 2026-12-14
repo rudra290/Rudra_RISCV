@@ -81,9 +81,9 @@ module rv64f_checks #(parameter bit DOUBLE = 0) (input bit clk, output bit done)
         // Start the fault observation window at the test entry.
         repeat (8) begin
             @(negedge clk);
-            if (dut.PC == 0) break;
+            if (dut.rvcpu.dp.fetch.PC == 0) break;
         end
-        if (dut.PC !== 0) $fatal(1, "Boot did not reach the FP test");
+        if (dut.rvcpu.dp.fetch.PC !== 0) $fatal(1, "Boot did not reach the FP test");
         repeat (9) begin
             @(negedge clk);
             if (fault) begin

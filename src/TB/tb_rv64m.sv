@@ -15,14 +15,19 @@ module tb_rv64m;
         forever #5 clk = ~clk;
     end
     logic reset = 1;
-    logic [63:0] pc, pc_w, result;
-    logic [31:0] instruction;
-    instr_mem #(.PROGRAM_IMAGE("Output/rv64m_test.hex")) instrmem (
-        .instr_addr(pc), .instr(instruction));
+    logic [63:0] pc_w, result;
+    tl_pkg::tl_h2d_t i_req;
+    tl_pkg::tl_d2h_t i_rsp;
+    logic [63:0] rom_data;
+    logic mapped;
+    instr_rom #(.PROGRAM_IMAGE("Output/rv64m_test.hex")) instrmem (
+        .address(i_req.a.address), .data(rom_data), .mapped);
+    tl_mem_slave #(.READ_ONLY(1), .LATENCY(0)) rom (
+        .clk, .reset, .req(i_req), .rsp(i_rsp), .mapped, .data(rom_data), .write_mask());
     cpu_pkg::irq_inputs_t irq = '0;
     logic fault_valid, mem_write;
     logic [63:0] fault_pc, fault_cause, unused_fault_tval, store_address, store_data;
-    riscv_cpu #(.RESET_PC(BOOT_PC)) dut(.irq, .clk, .reset, .PC(pc), .Instr(instruction),
+    riscv_cpu #(.RESET_PC(BOOT_PC)) dut(.irq, .clk, .reset, .i_req, .i_rsp,
                   .fault_valid, .fault_pc, .fault_cause, .fault_tval(unused_fault_tval),
                   .MemWriteM(mem_write), .Mem_WrAddr(store_address),
                   .Mem_WrData(store_data), .ReadData(-64'd23),

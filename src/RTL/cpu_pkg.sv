@@ -153,6 +153,7 @@ package cpu_pkg;
     } bpu_update_t;
 
     typedef struct packed {
+        logic fetch_fault, fault_upper;
         instr_t instr;
         xword_t pc, pc4;
         bpu_pred_t pred;

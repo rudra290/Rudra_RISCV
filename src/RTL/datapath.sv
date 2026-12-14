@@ -10,8 +10,8 @@ module datapath import cpu_pkg::*; #(
     input alu_fn_t alu_fn,
     output instr_t decoded,
     output logic MemWriteM,
-    output xword_t PC,
-    input logic [31:0] Instr,
+    output tl_pkg::tl_h2d_t i_req,
+    input tl_pkg::tl_d2h_t i_rsp,
     output xword_t Mem_WrAddr, Mem_WrData,
     input xword_t ReadData,
     output xword_t Result, PCW, ALUResultW, WriteDataW,
@@ -29,7 +29,7 @@ module datapath import cpu_pkg::*; #(
     writeback_t w;
     /* verilator lint_on UNUSEDSIGNAL */
 
-    logic validD, validM, validW, issueM, memory_ready, write_gpr, write_fpr;
+    logic fetch_valid, validD, validM, validW, issueM, memory_ready, write_gpr, write_fpr;
     assign write_fpr = validW && w.wb.fp_write && !reset;
     assign write_gpr = validW && w.wb.reg_write && !reset;
 
@@ -43,10 +43,10 @@ module datapath import cpu_pkg::*; #(
 
     fetch_stage #(.RESET_PC(RESET_PC), .ENABLE_BPU(ENABLE_BPU)) fetch (
         .clk, .reset, .StallF(StallF && !redirect), .redirect, .redirect_target(branch_target),
-        .Instr, .bpu_update, .PC, .fetch_data);
+        .i_req, .i_rsp, .bpu_update, .fetch_valid, .fetch_data);
 
     decode_stage decode (
-        .clk, .StallD, .FlushD(FlushD || reset), .validD, .fetch_data, .ctrl, .alu_fn,
+        .clk, .StallD, .FlushD(FlushD || reset), .fetch_valid, .validD, .fetch_data, .ctrl, .alu_fn,
         .RegWriteW(write_gpr || write_fpr), .RdW, .Result, .decoded, .execute_data);
 
     execute_stage #(.HART_ID(HART_ID)) execute (
