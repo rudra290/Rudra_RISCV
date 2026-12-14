@@ -11,14 +11,15 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     input xword_t Result, mem_forward,
     output reg_tag_t Rs1E, Rs2E, Rs3E, RdE,
     output logic [1:0] ResultSrcE,
-    output logic redirect, JalrE,
-    output xword_t branch_target, jalr_target,
+    output logic redirect,
+    output xword_t branch_target,
+    output bpu_update_t bpu_update,
     output memory_t memory_data,
     input irq_inputs_t irq
 );
     execute_t e, next_e;
     logic unused_ready, validE;
-    xword_t forwarded_a, forwarded_b, src_a, store_data, alu_result;
+    xword_t forwarded_a, forwarded_b, src_a, store_data, alu_result, jalr_target;
     xword_t pc_relative, link_or_upper;
     xword_t forwarded_c, fp_a, fp_b, fp_c;
     logic fp_double, single_source;
@@ -153,13 +154,13 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
              .word_op(e.word_op), .alu_out(alu_result), .zero, .signed_less, .unsigned_less);
     assign jalr_target = {alu_result[XLEN-1:1], 1'b0};
     branching_unit bu (
-        .raw_instr(e.raw_instr), .funct3(e.funct3), .pc(e.pc), .imm(e.imm),
-        .fp_op(e.fp_op), .data_addr(alu_result),
+        .raw_instr(e.raw_instr), .funct3(e.funct3), .pc(e.pc), .pc4(e.pc4), .imm(e.imm),
+        .jalr_target, .fp_op(e.fp_op), .data_addr(alu_result),
         .branch_en(e.branch_en), .jump(e.jump), .jalr(e.jalr),
         .acceptE, .zero, .signed_less, .unsigned_less,
         .privilege, .supervisor_traps, .illegal_instr((csr_access && illegal) || illegal_fp),
-        .irq_pending, .irq_code, .target_pc,
-        .mode_action, .cause, .trap_value, .redirect, .JalrE, .branch_target, .pc_relative);
+        .irq_pending, .irq_code, .target_pc, .pred(e.pred),
+        .mode_action, .cause, .trap_value, .redirect, .branch_target, .pc_relative, .bpu_update);
 
     // Select once before forwarding and writeback. Opcode bit 5 distinguishes LUI from AUIPC.
     assign link_or_upper = e.result_src == 2'd3 ? (e.raw_instr[5] ? e.imm : pc_relative) : e.pc4;

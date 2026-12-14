@@ -15,7 +15,7 @@ TESTBENCHES = {
     "I": "tb_rv64i_sim", "M": "tb_rv64m", "C": "tb_rv64c", "F": "tb_rv64f",
     "D": "tb_rv64d", "Zicsr": "tb_zicsr",
 }
-UTILITY_BENCHES = {"FIFO": "tb_fifo", "MODES": "tb_modes"}
+UTILITY_BENCHES = {"FIFO": "tb_fifo", "MODES": "tb_modes", "BPU": "tb_bpu"}
 
 
 def run_bench(top: str, build: Path, waveform: Path) -> tuple[int, str]:

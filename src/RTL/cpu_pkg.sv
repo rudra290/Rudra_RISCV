@@ -138,8 +138,24 @@ package cpu_pkg;
     } decode_t;
 
     typedef struct packed {
+        logic pred_taken;
+        xword_t pred_target;
+    } bpu_pred_t;
+
+    typedef struct packed {
+        logic valid;
+        logic is_ctrl;
+        logic is_branch;
+        logic is_uncond;
+        logic taken;
+        xword_t pc;
+        xword_t target;
+    } bpu_update_t;
+
+    typedef struct packed {
         instr_t instr;
         xword_t pc, pc4;
+        bpu_pred_t pred;
     } fetch_t;
 
     typedef struct packed {
@@ -156,6 +172,7 @@ package cpu_pkg;
         reg_id_t rd;
         funct3_t funct3;
         xword_t a, b, imm, pc, pc4;
+        bpu_pred_t pred;
     } execute_t;
 
     typedef struct packed {

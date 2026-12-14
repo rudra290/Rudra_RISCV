@@ -65,5 +65,5 @@ module decode_stage import cpu_pkg::*; (
                             a: fp_rs1 ? fp_a : rd1,
                             b: fp_rs2 ? fp_b : rd2,
                             imm: ctrl.result_src == 2'd3 ? upper_imm : imm,
-                            pc: d.pc, pc4: d.pc4};
+                            pc: d.pc, pc4: d.pc4, pred: d.pred};
 endmodule

@@ -6,7 +6,7 @@
 module branching_unit import cpu_pkg::*; (
     input logic [31:0] raw_instr,
     input funct3_t funct3,
-    input xword_t pc, imm,
+    input xword_t pc, pc4, imm, jalr_target,
     input fp_op_t fp_op,
     input xword_t data_addr,
     input logic branch_en, jump, jalr,
@@ -16,10 +16,12 @@ module branching_unit import cpu_pkg::*; (
     input logic illegal_instr, irq_pending,
     input logic [3:0] irq_code,
     input xword_t target_pc,
+    input bpu_pred_t pred,
     output mode_action_t mode_action,
     output xword_t cause, trap_value,
-    output logic redirect, JalrE,
-    output xword_t branch_target, pc_relative
+    output logic redirect,
+    output xword_t branch_target, pc_relative,
+    output bpu_update_t bpu_update
 );
     localparam logic [31:0] INSN_ECALL  = 32'h0000_0073;
     localparam logic [31:0] INSN_EBREAK = 32'h0010_0073;
@@ -100,10 +102,28 @@ module branching_unit import cpu_pkg::*; (
                         ({XLEN{tval_source[1]}} & data_addr) |
                         ({XLEN{tval_source[2]}} & pc);
 
+    logic actual_taken, mispredict, is_ctrl;
+    xword_t actual_target;
+
     assign mode_redirect = mode_action != MODE_KEEP;
-    assign JalrE = acceptE && jalr && !mode_redirect;
-    assign redirect = mode_redirect || (acceptE && ((branch_en && branch_taken) || jump));
+    assign actual_taken = (branch_en && branch_taken) || jump || jalr;
+    assign actual_target = jalr ? jalr_target : (actual_taken ? pc_relative : pc4);
+    assign mispredict = acceptE && !mode_redirect &&
+                        ((actual_taken != pred.pred_taken) ||
+                         (actual_taken && (actual_target != pred.pred_target)));
+    assign redirect = mode_redirect || mispredict;
     // AUIPC uses the same PC-relative sum as branches and JAL.
     assign pc_relative = pc + imm;
-    assign branch_target = mode_redirect ? target_pc : pc_relative;
+    assign branch_target = mode_redirect ? target_pc : actual_target;
+
+    assign is_ctrl = branch_en || jump || jalr;
+    assign bpu_update = '{
+        valid: acceptE && !mode_redirect && (is_ctrl || pred.pred_taken),
+        is_ctrl: is_ctrl,
+        is_branch: branch_en,
+        is_uncond: jump || jalr,
+        taken: actual_taken,
+        pc: pc,
+        target: actual_target
+    };
 endmodule

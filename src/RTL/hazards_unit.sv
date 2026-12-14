@@ -10,7 +10,7 @@ module hazards_unit import cpu_pkg::*; (
     input reg_tag_t RdM,
     input logic RegWriteM,
     input reg_tag_t RdW,
-    input logic RegWriteW, JalrE,
+    input logic RegWriteW,
     output logic StallF, StallD, FlushD, FlushE,
     output logic [1:0] ForwardAE, ForwardBE, ForwardCE
 );
@@ -30,6 +30,6 @@ module hazards_unit import cpu_pkg::*; (
                      ((Rs1D == RdE) | (Rs2D == RdE) | (Rs3D == RdE));
     assign StallF = lwStall || muldiv_wait || fp_wait;
     assign StallD = lwStall || muldiv_wait || fp_wait;
-    assign FlushD = PCSrc | JalrE;
-    assign FlushE = (lwStall && !fp_wait) || PCSrc || JalrE;
+    assign FlushD = PCSrc;
+    assign FlushE = (lwStall && !fp_wait) || PCSrc;
 endmodule

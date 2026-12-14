@@ -3,7 +3,7 @@
 
 `timescale 1ns/1ns
 module datapath import cpu_pkg::*; #(
-    parameter xword_t RESET_PC = '0, HART_ID = '0
+    parameter xword_t RESET_PC = '0, HART_ID = '0, bit ENABLE_BPU = 1'b1
 ) (
     input logic clk, reset,
     input decode_t ctrl,
@@ -34,15 +34,16 @@ module datapath import cpu_pkg::*; #(
     assign write_gpr = validW && w.wb.reg_write && !reset;
 
     logic StallF, StallD, FlushD, FlushE, muldiv_wait, fp_wait;
-    logic redirect, JalrE, RegWriteM;
+    logic redirect, RegWriteM;
     logic [1:0] ForwardAE, ForwardBE, ForwardCE, ResultSrcE;
     reg_tag_t Rs1E, Rs2E, Rs3E, RdE, RdM, RdW;
     assign RdW = {w.wb.fp_write, w.wb.rd};
-    xword_t branch_target, jalr_target, mem_forward;
+    xword_t branch_target, mem_forward;
+    bpu_update_t bpu_update;
 
-    fetch_stage #(.RESET_PC(RESET_PC)) fetch (
-        .clk, .reset, .StallF(StallF && !redirect && !JalrE), .redirect, .JalrE, .branch_target, .jalr_target,
-        .Instr, .PC, .fetch_data);
+    fetch_stage #(.RESET_PC(RESET_PC), .ENABLE_BPU(ENABLE_BPU)) fetch (
+        .clk, .reset, .StallF(StallF && !redirect), .redirect, .redirect_target(branch_target),
+        .Instr, .bpu_update, .PC, .fetch_data);
 
     decode_stage decode (
         .clk, .StallD, .FlushD(FlushD || reset), .validD, .fetch_data, .ctrl, .alu_fn,
@@ -52,7 +53,7 @@ module datapath import cpu_pkg::*; #(
         .clk, .reset, .irq, .FlushE(FlushE || reset), .validD, .memory_ready, .issueM, .muldiv_wait, .fp_wait,
         .fault_valid, .fault_pc, .fault_cause, .fault_tval, .execute_data,
         .ForwardAE, .ForwardBE, .ForwardCE, .Result, .mem_forward,
-        .Rs1E, .Rs2E, .Rs3E, .RdE, .ResultSrcE, .redirect, .JalrE, .branch_target, .jalr_target,
+        .Rs1E, .Rs2E, .Rs3E, .RdE, .ResultSrcE, .redirect, .branch_target, .bpu_update,
         .memory_data);
 
     memory_stage memory (
@@ -65,6 +66,6 @@ module datapath import cpu_pkg::*; #(
         .Rs1D(execute_data.rs1), .Rs2D(execute_data.rs2), .Rs3D(execute_data.rs3),
         .Rs1E, .Rs2E, .Rs3E, .RdE,
         .PCSrc(redirect), .muldiv_wait, .fp_wait, .ResultSrcE, .RdM, .RegWriteM, .RdW,
-        .RegWriteW(write_gpr || write_fpr), .JalrE, .StallF, .StallD, .FlushD, .FlushE,
+        .RegWriteW(write_gpr || write_fpr), .StallF, .StallD, .FlushD, .FlushE,
         .ForwardAE, .ForwardBE, .ForwardCE);
 endmodule

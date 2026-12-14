@@ -82,3 +82,7 @@ Project roadmap and milestone tracker for **Rudra_RISCV** (a 5-stage pipelined 6
   - Added `mstatus` `TSR`[22], `TW`[21], and `TVM`[20] trap controls for S-mode `SRET`, `WFI`, `SFENCE.VMA`, and `satp` accesses (with M-mode bypass).
   - Added Direct (`0`) and Vectored (`1`) trap vector support for `mtvec` and `stvec`, expanded `medeleg` to `0x35d`, and added `scounteren` (`0x106`), `senvcfg` (`0x10A`), `mcounteren` (`0x306`), and `menvcfg` (`0x30A`) as WARL-zero CSRs (virtual memory/`satp` translation deferred to the upcoming MMU milestone).
   - Verified with Verilator lint, `uv run sim RV64Zicsr`, `uv run sim MODES` (Direct and Vectored replays), and full regressions.
+
+- [x] **Branch prediction unit (BTB + 2-bit BHT)**
+  - Added a parameterized fetch-stage `branch_predictor` (`ENABLE_BPU = 1`, 16-entry `PC[k:1]`-indexed BTB + 64-entry 2-bit saturating BHT) carrying prediction metadata through `fetch_t`/`execute_t` and unifying `JALR` recovery with branch misprediction and trap priority in `branching_unit`.
+  - Verified standalone predictor transitions, RV64C halfword indexing, dynamic `JALR` target recovery, loop cycle speedup vs. `ENABLE_BPU=0`, and trap/interrupt priority via `uv run sim BPU`.

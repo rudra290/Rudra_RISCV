@@ -20,7 +20,7 @@ The RV64M extension adds all 13 multiply, divide and remainder instructions. The
 
 | RTL directory | Stage | Responsibility |
 | --- | --- | --- |
-| [stage1](src/RTL/stage1/) | Fetch | Hold the PC and read instruction memory. |
+| [stage1](src/RTL/stage1/) | Fetch | Hold the PC, predict branches/jumps, and read instruction memory. |
 | [stage2](src/RTL/stage2/) | Decode | Decode instructions, read operands, and extend immediates. |
 | [stage3](src/RTL/stage3/) | Execute | Execute integer and floating-point operations, branches and CSR accesses. |
 | [stage4](src/RTL/stage4/) | Memory | Read and write the local data RAM. |
@@ -35,7 +35,7 @@ The standalone FIFO also supports deeper queues and simultaneous dequeue/enqueue
 ### Hazard Handling (`hazards_unit`)
 - **Data Forwarding**: Forwards results from Memory (ALU, upper-immediate, or link result) and Writeback (`Result`) stages to Execute stage ALU operands (`ForwardAE`, `ForwardBE`).
 - **Load-Use Stall**: Detects load-use dependencies (`ResultSrcE == 2'b01`) and stalls Fetch/Decode (`StallF`, `StallD`) while flushing Execute (`FlushE`).
-- **Control Hazards**: Flushes Fetch/Decode (`FlushD`, `FlushE`) on taken branches, jumps (`PCSrc`), and `JALR` (`JalrE`).
+- **Control Hazards & Branch Prediction**: Stage 1 (`branch_predictor.sv`) predicts branches and jumps using a 16-entry PC-indexed BTB and 64-entry 2-bit saturating BHT (`PC[k:1]` indexing for RV64C). Stage 3 flushes Fetch/Decode (`FlushD`, `FlushE` via `PCSrc`) only on mispredictions, traps, or `MRET`/`SRET`.
 
 ---
 
@@ -121,7 +121,7 @@ Setup syncs the Python environment from `uv.lock`, including Volare. If the Sky1
 
 Setup uses `apt-get` or `dnf` to install missing simulation tools when available. On other systems, provide Verilator 5 or later, GNU Make, and a C++ compiler with C++20 coroutine support on `PATH` before running setup. Use a distribution package or the [Verilator installation guide](https://verilator.org/guide/latest/install.html) if your package manager provides an older version.
 
-Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C, RV64F, RV64D and Zicsr have runnable ISA benches. `FIFO` runs the standalone FIFO checks.
+Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C, RV64F, RV64D and Zicsr have runnable ISA benches. `FIFO`, `MODES`, and `BPU` run standalone utility benches.
 
 | Command | Testbenches |
 | --- | --- |
@@ -134,6 +134,7 @@ Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C, RV64F, RV64D and Zics
 | `uv run sim RV64Zicsr` | CSR bank permissions, register fields, pipeline ordering and precise fault reporting |
 | `uv run sim MODES` | M/S/U transitions, privilege checks, trap returns, interrupt priority and delegation |
 | `uv run sim FIFO` | FIFO depths 1, 2, 3, and 8 |
+| `uv run sim BPU` | Branch predictor unit checks, loop speedup, dynamic JALR/RV64C prediction, and interrupt override |
 | `uv run sim RV64IMAC` | Runs I, M and C and reports the missing A bench |
 | `uv run sim RV64IMAC_Zicsr` | Runs I, M, C and Zicsr and reports the missing A bench |
 

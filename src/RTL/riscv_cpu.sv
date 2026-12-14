@@ -5,7 +5,8 @@
 
 module riscv_cpu import cpu_pkg::*; #(
     parameter logic [63:0] RESET_PC = 64'h0,
-    parameter xword_t HART_ID = '0
+    parameter xword_t HART_ID = '0,
+    parameter bit ENABLE_BPU = 1'b1
 ) (
     input logic clk, reset,
     output logic [63:0] PC,
@@ -27,5 +28,5 @@ module riscv_cpu import cpu_pkg::*; #(
 
     controller c (.rs2(decoded.r.rs2), .op(decoded.r.opcode), .funct3(decoded.r.funct3),
                   .funct7(decoded.r.funct7), .ctrl, .alu_fn);
-    datapath #(.RESET_PC(RESET_PC), .HART_ID(HART_ID)) dp (.*);
+    datapath #(.RESET_PC(RESET_PC), .HART_ID(HART_ID), .ENABLE_BPU(ENABLE_BPU)) dp (.*);
 endmodule
