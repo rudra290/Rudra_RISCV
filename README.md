@@ -1,12 +1,12 @@
 # Rudra_RISCV
 
-A 5-stage pipelined **64-bit RISC-V** processor implemented in SystemVerilog, featuring full data forwarding, load-use hazard stalling, control-hazard flushing, and a top-level memory-mapped test wrapper.
+A 5-stage pipelined **64-bit RISC-V** processor implemented in SystemVerilog, featuring full data forwarding, load-use hazard stalling, control-hazard flushing, and independent TileLink instruction and data ports.
 
 The core implements the existing 37 integer instruction mnemonics with RV64I semantics. The register file has 32 × 64-bit registers. Instructions occupy two or four bytes, and register and immediate shifts use six-bit shift counts.
 
-The combinational RV64C decoder expands 16-bit integer instructions and C.FLD, C.FSD, C.FLDSP and C.FSDSP into ordinary 32-bit instructions before the existing controller. The instruction ROM packs halfwords low first. At the bare core interface, `Instr[15:0]` holds the halfword at `PC` and `Instr[31:16]` holds the halfword at `PC+2`. Unsupported compressed encodings raise an illegal-instruction trap.
+The combinational RV64C decoder expands 16-bit integer instructions and C.FLD, C.FSD, C.FLDSP and C.FSDSP into ordinary 32-bit instructions before the existing controller. The instruction ROM packs halfwords low first. Fetch assembles each instruction from aligned 64-bit responses, including 32-bit instructions that cross a beat boundary. Unsupported compressed encodings raise an illegal-instruction trap.
 
-The RV64M extension adds all 13 multiply, divide and remainder instructions. The modified Booth multiplier processes four radix-4 digits (eight bits) per clock. A Dadda tree reduces the four partial products, the sign corrections and the accumulator to two rows before a single final addition. The unit reuses this tree each cycle and isolates the divider input during multiplication. Including operand capture, MUL, MULH, MULHSU and MULHU stall execute for nine cycles and MULW for five. Restoring division and remainder take 64 iterations, including word operations. Division by zero takes a short path. While the unit runs, fetch and decode stall and older instructions drain. An interrupt can preempt the operation and return to its PC for retry.
+The RV64M extension adds all 13 multiply, divide and remainder instructions. The modified Booth multiplier processes four radix-4 digits (eight bits) per clock. A Dadda tree reduces the four partial products, the sign corrections and the accumulator to two rows before a single final addition. The unit reuses this tree each cycle and isolates the divider input during multiplication. Including operand capture, MUL, MULH, MULHSU and MULHU stall execute for nine cycles and MULW for five. Restoring division and remainder take 64 iterations, including word operations. Division by zero takes a short path. While the unit runs, decode stalls and older instructions drain. Fetch can keep filling its queue. An interrupt can preempt the operation and return to its PC for retry.
 
 ---
 
@@ -20,17 +20,31 @@ The RV64M extension adds all 13 multiply, divide and remainder instructions. The
 
 | RTL directory | Stage | Responsibility |
 | --- | --- | --- |
-| [stage1](src/RTL/stage1/) | Fetch | Hold the PC, predict branches/jumps, and read instruction memory. |
+| [stage1](src/RTL/stage1/) | Fetch | Predict branches, issue TL-UL reads, align instructions and buffer four entries. |
 | [stage2](src/RTL/stage2/) | Decode | Decode instructions, read operands, and extend immediates. |
 | [stage3](src/RTL/stage3/) | Execute | Execute integer and floating-point operations, branches and CSR accesses. |
-| [stage4](src/RTL/stage4/) | Memory | Read and write the local data RAM. |
+| [stage4](src/RTL/stage4/) | Memory | Issue TL-UL loads and stores and wait for acknowledgment. |
+| [tilelink](src/RTL/tilelink/) | Interconnect | Route A requests and D responses between two masters and two targets. |
+| [memory](src/RTL/memory/) | External memory | Provide ROM and byte-enabled RAM with configurable response latency. |
 | [stage5](src/RTL/stage5/) | Writeback | Select the value returned to the register file. |
 
 The [datapath](src/RTL/datapath.sv) connects the stages and handles cross-stage forwarding.
-Each boundary uses the [synchronous FIFO](src/RTL/common/fifo.sv) with a packed payload
-type and depth one to preserve the five-stage timing. Fetch/decode holds its entry during
-a load-use stall. A flush has priority and supplies a zero bubble at the next rising edge.
-The standalone FIFO also supports deeper queues and simultaneous dequeue/enqueue at full occupancy.
+The four-entry instruction FIFO feeds the decode register. The remaining stage
+boundaries use depth-one [synchronous FIFOs](src/RTL/common/fifo.sv).
+Flush takes priority over both handshakes.
+
+### TileLink memory system
+
+The bare `riscv_cpu` exposes two 64-bit TL-UL v1.9.3 links, `i_req/i_rsp`
+and `d_req/d_rsp`. The [wrapper](src/RTL/pl_riscv_cpu.sv) connects these
+to a crossbar and external memories. Set `I_LATENCY` and `D_LATENCY` to
+choose ROM and RAM response pipeline depths (default 1, zero permits a
+same-cycle response). Reset the core and fabric together.
+
+The default mode preserves separate instruction and data address spaces for
+the existing software. With `UNIFIED=1`, both ports use the same physical
+map and RAM starts at `0x10000000`. The [TileLink guide](Docs/TileLink.md)
+covers interface migration, memory maps, boot images and verification.
 
 ### Hazard Handling (`hazards_unit`)
 - **Data Forwarding**: Forwards results from Memory (ALU, upper-immediate, or link result) and Writeback (`Result`) stages to Execute stage ALU operands (`ForwardAE`, `ForwardBE`).
@@ -43,7 +57,7 @@ The standalone FIFO also supports deeper queues and simultaneous dequeue/enqueue
 
 The RV64 core resets in M and executes in M, S or U after trap returns. Its 25 machine and supervisor CSR addresses (plus 3 FP CSRs) implement Zicsr, delegated status and interrupt views, direct and vectored `mtvec`/`stvec` trap delivery, `mstatus` `TSR`/`TW`/`TVM` supervisor trap controls, WARL-zero `mcounteren`/`scounteren` and `menvcfg`/`senvcfg`, Bare-only `satp` and a parameterized `mhartid`. ECALL, EBREAK and illegal SYSTEM accesses update the destination trap CSRs and redirect to mtvec or stvec. MRET and SRET restore privilege and interrupt enables. WFI resumes immediately in M/S (unless trapped by `TW` in S), and SFENCE.VMA completes with Bare addressing (unless trapped by `TVM` in S). Both trap in U. [Register map and trap behavior](Docs/CSR.md)
 
-Connect the core or wrapper's `irq` port to synchronous machine software/timer/external and supervisor timer/external levels. Tie unused lines low. M-mode software can also set supervisor pending bits in mip. On trap entry, `fault_valid` pulses for one cycle with the saved PC, cause and trap value. Memory uses the existing Bare model. Misaligned FP word and doubleword loads and stores trap with the faulting address.
+Connect the core or wrapper's `irq` port to synchronous machine software/timer/external and supervisor timer/external levels. Tie unused lines low. M-mode software can also set supervisor pending bits in mip. On trap entry, `fault_valid` pulses for one cycle with the saved PC, cause and trap value. Memory uses the existing Bare model. Misaligned integer and FP loads and stores trap before issue. Denied or corrupt responses raise precise access faults.
 
 ## RV64F and RV64D floating point
 
@@ -71,7 +85,7 @@ Use `uv run sim RV64FD` for both precisions. See [floating-point instructions, p
 
 ### Boot and test entry
 
-On each reset, `pl_riscv_cpu` starts in M-mode at `0x800`. The two instructions in
+In the default configuration, `pl_riscv_cpu` starts in M-mode at `0x800`. The two instructions in
 [`Output/boot.s`](Output/boot.s) set `sp` to `0x100` (one byte past the end of
 the 256-byte data RAM) and jump to the selected test at `0x0`. The stack grows
 toward lower addresses. The boot code makes no RAM or CSR writes.
@@ -79,8 +93,7 @@ toward lower addresses. The boot code makes no RAM or CSR writes.
 The instruction ROM loads [`Output/boot.hex`](Output/boot.hex) above the 2 KiB
 program region. Set the wrapper's `PROGRAM_IMAGE` parameter to choose a word-packed
 hex image linked at `0x0`. It defaults to `Output/rv64i_test.hex`. The bare
-`riscv_cpu` takes instructions from its caller and uses its `RESET_PC` parameter
-to select the reset address. Its default is `0x0`.
+`riscv_cpu` issues its first aligned read for `RESET_PC` (default `0x0`).
 
 Run `uv run sim RV64I` to check the boot instructions and handoff before the
 integer test. The RV64M, RV64C, RV64F, RV64D, Zicsr and MODES processor tests also run
@@ -121,7 +134,7 @@ Setup syncs the Python environment from `uv.lock`, including Volare. If the Sky1
 
 Setup uses `apt-get` or `dnf` to install missing simulation tools when available. On other systems, provide Verilator 5 or later, GNU Make, and a C++ compiler with C++20 coroutine support on `PATH` before running setup. Use a distribution package or the [Verilator installation guide](https://verilator.org/guide/latest/install.html) if your package manager provides an older version.
 
-Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C, RV64F, RV64D and Zicsr have runnable ISA benches. `FIFO`, `MODES`, and `BPU` run standalone utility benches.
+Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C, RV64F, RV64D and Zicsr have runnable ISA benches. `FIFO`, `MODES`, `BPU` and `TILELINK` run standalone utility benches.
 
 | Command | Testbenches |
 | --- | --- |
@@ -133,6 +146,7 @@ Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C, RV64F, RV64D and Zics
 | `uv run sim RV64IM` | I and M |
 | `uv run sim RV64Zicsr` | CSR bank permissions, register fields, pipeline ordering and precise fault reporting |
 | `uv run sim MODES` | M/S/U transitions, privilege checks, trap returns, interrupt priority and delegation |
+| `uv run sim TILELINK` | Memory masks, arbitration, split instructions, four outstanding reads, redirects, LSU, faults, unified boot and variable-latency CPU replay |
 | `uv run sim FIFO` | FIFO depths 1, 2, 3, and 8 |
 | `uv run sim BPU` | Branch predictor unit checks, loop speedup, dynamic JALR/RV64C prediction, and interrupt override |
 | `uv run sim RV64IMAC` | Runs I, M and C and reports the missing A bench |
