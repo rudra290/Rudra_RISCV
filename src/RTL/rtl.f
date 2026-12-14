@@ -5,6 +5,9 @@
 cpu_pkg.sv
 tilelink/tl_pkg.sv
 common/fifo.sv
+memory/tl_mem_slave.sv
+memory/instr_rom.sv
+memory/data_ram64.sv
 common/adder.sv
 common/mux2.sv
 common/mux3.sv

@@ -25,3 +25,4 @@
 ../TB/tb_rv64f.sv
 ../TB/tb_rv64d.sv
 ../TB/tb_bpu.sv
+../TB/tb_tl_memory.sv
