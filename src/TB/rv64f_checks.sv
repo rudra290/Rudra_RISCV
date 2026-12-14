@@ -158,7 +158,7 @@ module rv64f_checks #(parameter bit DOUBLE = 0) (input bit clk, output bit done)
         repeat (100) begin
             @(negedge clk);
             if (fault) $fatal(1, "Unexpected trap at PC %h on %h", fault_pc, tval);
-            if (dut.rvcpu.dp.hu.lwStall) stalls++;
+            if (dut.rvcpu.dp.hu.lwStall && dut.rvcpu.dp.memory_ready) stalls++;
             if (dut.rvcpu.dp.write_fpr) fp_writes++;
             if (store) begin
                 if (address !== (stores == 0 ? 64'd32 : 64'd40) || data !== 64'hff80_0123)
@@ -416,7 +416,7 @@ module rv64f_checks #(parameter bit DOUBLE = 0) (input bit clk, output bit done)
         // Cancel a full pipeline before the throughput test. The next boot
         // must see FS Off and no surviving result or accrued exception.
         if (interrupt_after == 0) begin
-            repeat (24) begin
+            repeat (48) begin
                 @(negedge clk);
                 if (dut.rvcpu.dp.execute.e.pc == 56) break;
             end

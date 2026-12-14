@@ -29,7 +29,7 @@ module tb_tl_fetch;
         rsp.d_valid = 0;
     endtask
 
-    a_t first, wrong_path;
+    a_t first, wrong_path, reads[4];
     initial begin
         rsp = '0;
         @(negedge clk);
@@ -52,7 +52,29 @@ module tb_tl_fetch;
         assert (valid && item.pc == 'h102 && item.instr == 'h12300093 && !item.fetch_fault);
         @(negedge clk);
         assert (valid && item.pc == 'h106 && item.pc4 == 'h108);
-        $display("PASS full FIFO redirect and late denied response");
+        // All IDs in flight. Accept in order and respond in reverse.
+        stall = 1;
+        for (int j = 0; j < 4; j++) accept_read(64'h108 + 64'(j*8), reads[j]);
+        assert (!req.a_valid);
+        for (int j = 3; j >= 0; j--) respond(reads[j], 64'h00000013_00000013, 0);
+        stall = 0;
+        for (int j = 0; j < 8; j++) begin
+            @(negedge clk);
+            assert (valid && item.pc == 64'h108 + 64'(j*4) && item.instr == 32'h13);
+        end
+        for (int j = 0; j < 4; j++) accept_read(64'h128 + 64'(j*8), reads[j]);
+        redirect = 1;
+        repeat (2) @(negedge clk);
+        redirect = 0;
+        for (int j = 3; j >= 0; j--) begin
+            respond(reads[j], 0, 1);
+            assert (!valid);
+        end
+        accept_read('h100, first);
+        respond(first, 64'h0001_12300093_0001, 0);
+        @(negedge clk);
+        assert (valid && item.pc == 'h102 && !item.fetch_fault);
+        $display("PASS FIFO, reordered responses and redirects with all IDs pending");
         $finish;
     end
     initial #2000 $fatal(1, "Fetch timeout");
