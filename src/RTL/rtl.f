@@ -3,6 +3,7 @@
 
 # Compile from src/RTL
 cpu_pkg.sv
+tilelink/tl_pkg.sv
 common/fifo.sv
 common/adder.sv
 common/mux2.sv
