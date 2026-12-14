@@ -32,3 +32,6 @@
 ../TB/tb_tl_fetch.sv
 ../TB/tb_tl_lsu.sv
 ../TB/tb_tl_faults.sv
+../TB/tb_tl_delay.sv
+../TB/tb_tl_latency.sv
+../TB/tb_tilelink.sv

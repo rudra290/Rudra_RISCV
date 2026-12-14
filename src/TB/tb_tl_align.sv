@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 `timescale 1ns/1ns
-module tb_tl_align;
+module tb_tl_align (output bit done);
     bit clk, flush = 1, ready, word_valid, word_fault;
     logic consume, valid, fault, second_half;
     logic [1:0] offset;
@@ -39,6 +39,6 @@ module tb_tl_align;
         #1;
         assert (valid && fault);
         $display("PASS instruction alignment and split stalls");
-        $finish;
+        done = 1;
     end
 endmodule

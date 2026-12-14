@@ -185,7 +185,9 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
 
     // Non-arithmetic instructions drain the FP pipe before entering M.
     // A blocked load/store therefore never overlaps an FP completion.
+`ifndef SYNTHESIS
     always_ff @(posedge clk) if (!reset && fp_done) assert (memory_ready);
+`endif
     always_comb begin
         if (fp_done) begin
             memory_data = '0;

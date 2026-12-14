@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 `timescale 1ns/1ns
-module tb_tl_faults;
+module tb_tl_faults (output bit done);
     import tl_pkg::*;
     bit clk, reset = 1, fault_valid, deny_i, corrupt_d;
     always #5 clk = !clk;
@@ -56,7 +56,8 @@ module tb_tl_faults;
         check_fault(64'h3400d073_00003123, 0, 6, 2);
         check_fault(0, 0, 1, 0, 1);
         check_fault(64'h0093_0001_0001_0001, 6, 1, 8);
+        reset = 1;
         $display("PASS precise fetch, split, misalignment, denied and corrupt traps");
-        $finish;
+        done = 1;
     end
 endmodule

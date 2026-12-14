@@ -30,12 +30,14 @@ module load_store_unit import cpu_pkg::*; import tl_pkg::*; (
         if (reset) pending <= 0;
         else begin
             pending <= (pending || send) && !complete;
+`ifndef SYNTHESIS
             if (send) assert (aligned(funct3[1:0], address[2:0]));
             if (complete) begin
                 assert (active && (pending || send) && d_rsp.d.source == DATA_ID);
                 assert (d_rsp.d.opcode == (store ? AccessAck : AccessAckData));
                 assert (d_rsp.d.size == funct3[1:0]);
             end
+`endif
         end
     end
 

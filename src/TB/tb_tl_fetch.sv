@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 `timescale 1ns/1ns
-module tb_tl_fetch;
+module tb_tl_fetch (output bit done);
     import tl_pkg::*;
     bit clk, reset = 1, stall = 1, redirect;
     always #5 clk = !clk;
@@ -75,7 +75,7 @@ module tb_tl_fetch;
         @(negedge clk);
         assert (valid && item.pc == 'h102 && !item.fetch_fault);
         $display("PASS FIFO, reordered responses and redirects with all IDs pending");
-        $finish;
+        done = 1;
     end
-    initial #2000 $fatal(1, "Fetch timeout");
+    initial #2000 if (!done) $fatal(1, "Fetch timeout");
 endmodule

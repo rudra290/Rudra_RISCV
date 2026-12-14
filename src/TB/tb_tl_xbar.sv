@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 `timescale 1ns/1ns
-module tb_tl_xbar;
+module tb_tl_xbar (output bit done);
     import tl_pkg::*;
     bit clk, reset = 1;
     always #5 clk = !clk;
@@ -51,6 +51,6 @@ module tb_tl_xbar;
         #1;
         assert (ram_req.d_ready && d_rsp.d_valid && d_rsp.d.source == 5);
         $display("PASS crossbar arbitration and concurrent routing");
-        $finish;
+        done = 1;
     end
 endmodule

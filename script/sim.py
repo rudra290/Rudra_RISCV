@@ -15,13 +15,13 @@ TESTBENCHES = {
     "I": "tb_rv64i_sim", "M": "tb_rv64m", "C": "tb_rv64c", "F": "tb_rv64f",
     "D": "tb_rv64d", "Zicsr": "tb_zicsr",
 }
-UTILITY_BENCHES = {"FIFO": "tb_fifo", "MODES": "tb_modes", "BPU": "tb_bpu"}
+UTILITY_BENCHES = {"FIFO": "tb_fifo", "MODES": "tb_modes", "BPU": "tb_bpu", "TILELINK": "tb_tilelink"}
 
 
 def run_bench(top: str, build: Path, waveform: Path) -> tuple[int, str]:
     build_result = subprocess.run(
         [
-            "verilator", "--sv", "--binary", "--timing", "--trace", "--trace-structs",
+            "verilator", "--sv", "--binary", "--assert", "--timing", "--trace", "--trace-structs",
             "-Wall", "-Wno-fatal", "--top-module", top, "--Mdir", str(build),
             "-f", "rtl.f", "-f", "../TB/tb.f",
         ],

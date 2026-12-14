@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 `timescale 1ns/1ns
-module tb_tl_lsu;
+module tb_tl_lsu (output bit done);
     import tl_pkg::*;
     bit clk, reset = 1, active, store;
     logic [2:0] funct3;
@@ -58,6 +58,6 @@ module tb_tl_lsu;
             end
         end
         $display("PASS LSU size, lane, extension, wait and same-cycle response checks");
-        $finish;
+        done = 1;
     end
 endmodule

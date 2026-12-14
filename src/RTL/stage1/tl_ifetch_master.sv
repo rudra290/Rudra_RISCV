@@ -46,13 +46,17 @@ module tl_ifetch_master import tl_pkg::*; #(
                 request_pc <= request_pc + 8;
             end
             if (consume) begin
+`ifndef SYNTHESIS
                 assert (word_valid);
+`endif
                 filled[head] <= 0;
                 head <= head + 1'b1;
             end
             if (receive_word) begin
+`ifndef SYNTHESIS
                 assert (!i_rsp.d.source[2] && i_rsp.d.opcode == AccessAckData && i_rsp.d.size == 3);
                 assert (pending[response_id] || (send && response_id == tail));
+`endif
                 pending[response_id] <= 0;
                 stale[response_id] <= 0;
                 filled[response_id] <= !stale[response_id];

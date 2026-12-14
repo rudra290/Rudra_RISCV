@@ -37,7 +37,7 @@ def main(argv: list[str] | None = None) -> int:
     simulate = commands.add_parser("sim", help="Run the testbenches selected by an RV64 ISA string.")
     simulate.add_argument(
         "isa", nargs="?", default="RV64IMFDC_Zicsr", type=parse_isa, metavar="ISA",
-        help="for example RV64I, RV64M, RV64F, RV64D, RV64IM, RV64IMAC_Zicsr, FIFO, MODES, or BPU (default: %(default)s). "
+        help="for example RV64I, RV64M, RV64F, RV64D, RV64IM, RV64IMAC_Zicsr, FIFO, MODES, BPU, or TILELINK (default: %(default)s). "
              f"Available testbenches: {', '.join(sim.TESTBENCHES | sim.UTILITY_BENCHES)}.",
     )
     simulate.set_defaults(handler=lambda args: sim.main(args.isa))

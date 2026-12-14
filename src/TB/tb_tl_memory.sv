@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 `timescale 1ns/1ns
-module tb_tl_memory;
+module tb_tl_memory (output bit done);
     import tl_pkg::*;
     bit clk, reset = 1;
     always #5 clk = !clk;
@@ -46,6 +46,6 @@ module tb_tl_memory;
         mapped = 0;
         transfer(Get, '1, 0, 0, 1);
         $display("PASS TL memory masks, denied requests and D stalls");
-        $finish;
+        done = 1;
     end
 endmodule
