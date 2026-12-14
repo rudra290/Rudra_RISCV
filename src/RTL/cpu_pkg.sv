@@ -7,6 +7,14 @@ package cpu_pkg;
     typedef logic [XLEN-1:0] xword_t;
     localparam int PROGRAM_ROM_WORDS = 512;
     localparam xword_t BOOT_PC = xword_t'(4 * PROGRAM_ROM_WORDS);
+    localparam xword_t RAM_BASE = 64'h1000_0000;
+    localparam int RAM_WORDS = 64;
+    function automatic xword_t rom_limit(input logic unified);
+        return BOOT_PC + (unified ? 64'd16 : 64'd8);
+    endfunction
+    function automatic logic in_ram(input xword_t address);
+        return address >= RAM_BASE && address < RAM_BASE + 4*RAM_WORDS;
+    endfunction
     typedef logic [4:0] reg_id_t;
     // Hazard comparisons include the bank. Only the all-zero tag denotes x0.
     typedef struct packed {logic fp; reg_id_t index;} reg_tag_t;

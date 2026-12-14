@@ -14,8 +14,8 @@ module tl_interconnect import tl_pkg::*; #(
     input tl_d2h_t rom_rsp, ram_rsp
 );
     logic i_ram, d_ram;
-    assign i_ram = UNIFIED && i_req.a.address >= cpu_pkg::BOOT_PC + 8;
-    assign d_ram = !UNIFIED || d_req.a.address >= cpu_pkg::BOOT_PC + 8;
+    assign i_ram = UNIFIED && i_req.a.address >= cpu_pkg::rom_limit(UNIFIED);
+    assign d_ram = !UNIFIED || d_req.a.address >= cpu_pkg::rom_limit(UNIFIED);
 
     logic rom_turn, ram_turn, i_turn, d_turn;
     logic rom_d, ram_d, i_from_ram, d_from_ram;
