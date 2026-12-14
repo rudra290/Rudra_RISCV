@@ -29,3 +29,4 @@
 ../TB/tb_tl_xbar.sv
 ../TB/tb_tl_align.sv
 ../TB/tb_tl_fetch.sv
+../TB/tb_tl_lsu.sv
