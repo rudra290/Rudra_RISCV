@@ -30,8 +30,8 @@ module csr_unit import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     localparam xword_t UXL64 = 64'd2 << 32, SXL64 = 64'd2 << 34;
     localparam xword_t SSIP = 64'd1 << 1;
     localparam xword_t S_IRQS = 64'h222, M_IRQS = 64'h888;
-    // Misaligned instruction/load/store, illegal instruction, breakpoint and U/S ECALL.
-    localparam xword_t DELEG_EXCEPTIONS = 64'h35d;
+    // Misaligned accesses, access faults, illegal instruction, breakpoint and U/S ECALL.
+    localparam xword_t DELEG_EXCEPTIONS = 64'h3ff;
 
     xword_t status, medeleg, mideleg, mie, mip;
     xword_t mtvec, mscratch, mepc, mcause, mtval;

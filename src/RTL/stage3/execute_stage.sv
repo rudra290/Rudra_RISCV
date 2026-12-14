@@ -6,6 +6,8 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     input logic clk, reset, FlushE, validD, memory_ready,
     output logic issueM, fault_valid, muldiv_wait, fp_wait,
     output xword_t fault_pc, fault_cause, fault_tval,
+    input memory_fault_t memory_fault,
+    input logic fp_load_commit,
     input execute_t execute_data,
     input logic [1:0] ForwardAE, ForwardBE, ForwardCE,
     input xword_t Result, mem_forward,
@@ -50,7 +52,7 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     privilege_mode_t privilege, target_mode;
     supervisor_traps_t supervisor_traps;
     mode_action_t mode_action;
-    xword_t target_pc, cause, trap_value;
+    xword_t target_pc, cause, trap_value, trap_pc;
     logic irq_pending;
     logic [3:0] irq_code;
     logic fp_busy, fp_dependency, fp_done, fp_issue, fp_arithmetic, normal_issue;
@@ -115,14 +117,14 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     // A comparison can set NV even with rd=x0. Suppress all effects on a
     // trap or stall, and give older arithmetic results their own commit cycle.
     // Exact conversions into GPRs leave the floating-point context clean.
-    assign fp_state_write = (fp_done && (fp_rd.fp || |fp_flags)) ||
-                            (normal_issue && (e.fp_write || compare_invalid));
-    assign commit_flags = fp_done ? fp_flags : {compare_invalid, 4'b0};
+    assign fp_state_write = fp_load_commit || (fp_done && (fp_rd.fp || |fp_flags)) ||
+                            (normal_issue && ((e.fp_write && e.fp_op != FP_LOAD) || compare_invalid));
+    assign commit_flags = fp_done ? fp_flags : {normal_issue && compare_invalid, 4'b0};
     csr_unit #(.HART_ID(HART_ID)) csrs (
         .fp_enabled, .frm, .fp_write(fp_state_write), .fp_flags(commit_flags),
         .clk, .reset, .accept(acceptE && csr_access && !irq_pending), .privilege, .mode_action,
         .irq, .irq_pending, .irq_code, .supervisor_traps,
-        .trap_pc(e.pc), .trap_cause(cause), .trap_value, .target_mode, .target_pc,
+        .trap_pc, .trap_cause(cause), .trap_value, .target_mode, .target_pc,
         .addr(e.raw_instr[31:20]), .op(e.csr_op), .read_intent, .write_intent,
         .operand(csr_operand), .old_value(csr_result), .illegal);
 
@@ -141,7 +143,7 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
             privilege <= target_mode;
             fault_valid <= fault_now;
             if (fault_now) begin
-                fault_pc <= e.pc;
+                fault_pc <= trap_pc;
                 fault_cause <= cause;
                 fault_tval <= trap_value;
             end
@@ -155,12 +157,14 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     assign jalr_target = {alu_result[XLEN-1:1], 1'b0};
     branching_unit bu (
         .raw_instr(e.raw_instr), .funct3(e.funct3), .pc(e.pc), .pc4(e.pc4), .imm(e.imm),
-        .jalr_target, .fp_op(e.fp_op), .data_addr(alu_result),
+        .jalr_target, .data_addr(alu_result), .memory_fault,
+        .fetch_fault(e.fetch_fault), .fault_upper(e.fault_upper),
+        .load(e.result_src == 1), .store(e.mem_write),
         .branch_en(e.branch_en), .jump(e.jump), .jalr(e.jalr),
         .acceptE, .zero, .signed_less, .unsigned_less,
         .privilege, .supervisor_traps, .illegal_instr((csr_access && illegal) || illegal_fp),
         .irq_pending, .irq_code, .target_pc, .pred(e.pred),
-        .mode_action, .cause, .trap_value, .redirect, .branch_target, .pc_relative, .bpu_update);
+        .mode_action, .cause, .trap_value, .trap_pc, .redirect, .branch_target, .pc_relative, .bpu_update);
 
     // Select once before forwarding and writeback. Opcode bit 5 distinguishes LUI from AUIPC.
     assign link_or_upper = e.result_src == 2'd3 ? (e.raw_instr[5] ? e.imm : pc_relative) : e.pc4;

@@ -50,7 +50,8 @@ module decode_stage import cpu_pkg::*; (
     // LUI and AUIPC use the same immediate register as branches and jumps.
     assign upper_imm = XLEN'($signed({decoded.raw[31:12], 12'b0}));
 
-    assign execute_data = '{csr_op: ctrl.csr_op, muldiv: ctrl.muldiv, raw_instr: decoded.raw,
+    assign execute_data = '{fetch_fault: d.fetch_fault, fault_upper: d.fault_upper,
+                            csr_op: ctrl.csr_op, muldiv: ctrl.muldiv, raw_instr: decoded.raw,
                             fp_op: ctrl.fp_op,
                             fp_write: ctrl.fp_op inside {FP_LOAD, FP_FROM_X, FP_SIGN, FP_MINMAX} ||
                                       (arithmetic && ctrl.fp_op != FP_TO_INT),

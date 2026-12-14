@@ -7,7 +7,8 @@ module branching_unit import cpu_pkg::*; (
     input logic [31:0] raw_instr,
     input funct3_t funct3,
     input xword_t pc, pc4, imm, jalr_target,
-    input fp_op_t fp_op,
+    input memory_fault_t memory_fault,
+    input logic load, store, fetch_fault, fault_upper,
     input xword_t data_addr,
     input logic branch_en, jump, jalr,
     input logic acceptE, zero, signed_less, unsigned_less,
@@ -18,7 +19,7 @@ module branching_unit import cpu_pkg::*; (
     input xword_t target_pc,
     input bpu_pred_t pred,
     output mode_action_t mode_action,
-    output xword_t cause, trap_value,
+    output xword_t cause, trap_value, trap_pc,
     output logic redirect,
     output xword_t branch_target, pc_relative,
     output bpu_update_t bpu_update
@@ -57,19 +58,27 @@ module branching_unit import cpu_pkg::*; (
         cause = 64'd2;
         tval_source = TVAL_INSTR;
 
-        // On an accepted instruction, interrupts win over synchronous faults and returns.
-        if (acceptE) begin
+        // A late M error is older than any E instruction or pending interrupt.
+        if (memory_fault.valid) begin
+            mode_action = MODE_TRAP;
+            cause = memory_fault.store ? 64'd7 : 64'd5;
+            tval_source = TVAL_ADDR;
+        end else if (acceptE) begin
             // An interrupt saves this instruction's PC so it can be retried.
             if (irq_pending) begin
                 mode_action = MODE_TRAP;
                 cause = {1'b1, 59'd0, irq_code};
                 tval_source = TVAL_ZERO;
+            end else if (pc[0] || fetch_fault) begin
+                mode_action = MODE_TRAP;
+                cause = pc[0] ? 64'd0 : 64'd1;
+                tval_source = TVAL_PC;
             end else if (illegal_instr || raw_instr[1:0] != 2'b11) begin
                 mode_action = MODE_TRAP;
-            end else if ((fp_op inside {FP_LOAD, FP_STORE}) &&
-                         (|data_addr[1:0] || (funct3 == 3 && data_addr[2]))) begin
+            end else if ((load || store) &&
+                         !tl_pkg::aligned(funct3[1:0], data_addr[2:0])) begin
                 mode_action = MODE_TRAP;
-                cause = fp_op == FP_LOAD ? 64'd4 : 64'd6;
+                cause = load ? 64'd4 : 64'd6;
                 tval_source = TVAL_ADDR;
             end else if (raw_instr[6:0] == SYSTEM && funct3 == 0) begin
                 // SYSTEM instructions with funct3=0 default to an illegal-instruction trap.
@@ -98,9 +107,10 @@ module branching_unit import cpu_pkg::*; (
     end
 
     // Select at most one tval source. Interrupts and ECALL report zero.
+    assign trap_pc = memory_fault.valid ? memory_fault.pc : pc;
     assign trap_value = ({XLEN{tval_source[0]}} & xword_t'(raw_instr)) |
-                        ({XLEN{tval_source[1]}} & data_addr) |
-                        ({XLEN{tval_source[2]}} & pc);
+                        ({XLEN{tval_source[1]}} & (memory_fault.valid ? memory_fault.address : data_addr)) |
+                        ({XLEN{tval_source[2]}} & (fault_upper && !pc[0] ? pc + 2 : pc));
 
     logic actual_taken, mispredict, is_ctrl;
     xword_t actual_target;

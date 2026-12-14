@@ -160,6 +160,7 @@ package cpu_pkg;
     } fetch_t;
 
     typedef struct packed {
+        logic fetch_fault, fault_upper;
         csr_op_t csr_op;
         logic muldiv;
         fp_op_t fp_op;
@@ -188,6 +189,11 @@ package cpu_pkg;
         logic mem_write;
         funct3_t funct3;
     } memory_t;
+
+    typedef struct packed {
+        logic valid, store;
+        xword_t pc, address;
+    } memory_fault_t;
 
     typedef struct packed {
         wb_data_t wb;

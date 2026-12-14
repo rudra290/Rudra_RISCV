@@ -22,6 +22,8 @@ module datapath import cpu_pkg::*; #(
     fetch_t fetch_data;
     execute_t execute_data;
     memory_t memory_data;
+    memory_fault_t memory_fault;
+    logic fp_load_commit;
     writeback_t writeback_data;
     // Keep the registered writeback packet visible to the simulation monitors.
     /* verilator lint_off UNUSEDSIGNAL */
@@ -53,11 +55,11 @@ module datapath import cpu_pkg::*; #(
         .fault_valid, .fault_pc, .fault_cause, .fault_tval, .execute_data,
         .ForwardAE, .ForwardBE, .ForwardCE, .Result, .mem_forward,
         .Rs1E, .Rs2E, .Rs3E, .RdE, .ResultSrcE, .redirect, .branch_target, .bpu_update,
-        .memory_data);
+        .memory_fault, .fp_load_commit, .memory_data);
 
     memory_stage memory (
         .clk, .reset, .issueM, .memory_ready, .validM, .memory_data, .d_req, .d_rsp,
-        .RegWriteM, .RdM, .store_monitor, .mem_forward, .writeback_data);
+        .memory_fault, .fp_load_commit, .RegWriteM, .RdM, .store_monitor, .mem_forward, .writeback_data);
 
     writeback wb (.clk, .reset, .validM, .validW, .writeback_data, .w, .PCW, .ALUResultW, .WriteDataW, .Result);
 
