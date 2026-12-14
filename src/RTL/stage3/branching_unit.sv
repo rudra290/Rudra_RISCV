@@ -18,65 +18,90 @@ module branching_unit import cpu_pkg::*; (
     output mode_action_t mode_action,
     output xword_t cause, trap_value,
     output logic redirect, JalrE,
-    output xword_t branch_target
+    output xword_t branch_target, pc_relative
 );
-    logic taken;
+    localparam logic [31:0] INSN_ECALL  = 32'h0000_0073;
+    localparam logic [31:0] INSN_EBREAK = 32'h0010_0073;
+    localparam logic [31:0] INSN_MRET   = 32'h3020_0073;
+    localparam logic [31:0] INSN_SRET   = 32'h1020_0073;
+    localparam logic [31:0] INSN_WFI    = 32'h1050_0073;
+    // SFENCE.VMA accepts any rs1 and rs2 and requires rd=x0.
+    localparam logic [31:0] INSN_SFENCE_VMA = 32'b0001001_?????_?????_000_00000_1110011;
 
+    logic branch_taken, mode_redirect;
+    // One-hot enables avoid a chain of XLEN-wide priority multiplexers.
+    typedef enum logic [2:0] {
+        TVAL_ZERO  = 3'b000,
+        TVAL_INSTR = 3'b001,
+        TVAL_ADDR  = 3'b010,
+        TVAL_PC    = 3'b100
+    } tval_source_t;
+    tval_source_t tval_source;
+
+    // Each branch pair shares a comparison. Bit 0 selects its inverse.
     always_comb begin
-        unique case (funct3)
-            3'b000: taken = zero;           // BEQ
-            3'b001: taken = !zero;          // BNE
-            3'b100: taken = signed_less;    // BLT
-            3'b101: taken = !signed_less;   // BGE
-            3'b110: taken = unsigned_less;  // BLTU
-            3'b111: taken = !unsigned_less; // BGEU
-            default: taken = 1'b0;
+        unique case (funct3[2:1])
+            2'b00: branch_taken = zero          ^ funct3[0]; // BEQ / BNE
+            2'b10: branch_taken = signed_less   ^ funct3[0]; // BLT / BGE
+            2'b11: branch_taken = unsigned_less ^ funct3[0]; // BLTU / BGEU
+            default: branch_taken = 1'b0;
         endcase
     end
 
     always_comb begin
         mode_action = MODE_KEEP;
+        // Illegal-instruction traps report the raw instruction in tval.
         cause = 64'd2;
-        trap_value = xword_t'(raw_instr);
+        tval_source = TVAL_INSTR;
+
+        // On an accepted instruction, interrupts win over synchronous faults and returns.
         if (acceptE) begin
             // An interrupt saves this instruction's PC so it can be retried.
             if (irq_pending) begin
                 mode_action = MODE_TRAP;
                 cause = {1'b1, 59'd0, irq_code};
-                trap_value = '0;
+                tval_source = TVAL_ZERO;
             end else if (illegal_instr || raw_instr[1:0] != 2'b11) begin
                 mode_action = MODE_TRAP;
             end else if ((fp_op inside {FP_LOAD, FP_STORE}) &&
                          (|data_addr[1:0] || (funct3 == 3 && data_addr[2]))) begin
                 mode_action = MODE_TRAP;
                 cause = fp_op == FP_LOAD ? 64'd4 : 64'd6;
-                trap_value = data_addr;
+                tval_source = TVAL_ADDR;
             end else if (raw_instr[6:0] == SYSTEM && funct3 == 0) begin
-                case (raw_instr)
-                    32'h00000073: begin // ECALL
-                        mode_action = MODE_TRAP;
-                        cause = 64'd8 + xword_t'(privilege);
-                        trap_value = '0;
+                // SYSTEM instructions with funct3=0 default to an illegal-instruction trap.
+                // The CSR unit handles trap delegation and selects the trap or return PC.
+                mode_action = MODE_TRAP;
+                case (raw_instr) inside
+                    INSN_ECALL: begin
+                        // The calling mode selects cause 8 (U), 9 (S), or 11 (M).
+                        cause = 64'd8 | xword_t'(privilege);
+                        tval_source = TVAL_ZERO;
                     end
-                    32'h00100073: begin // EBREAK
-                        mode_action = MODE_TRAP;
+                    INSN_EBREAK: begin
                         cause = 64'd3;
-                        trap_value = pc;
+                        tval_source = TVAL_PC;
                     end
-                    32'h30200073: mode_action = privilege == PRIV_M ? MODE_MRET : MODE_TRAP;
-                    32'h10200073: mode_action = privilege != PRIV_U ? MODE_SRET : MODE_TRAP;
-                    32'h10500073: mode_action = privilege != PRIV_U ? MODE_KEEP : MODE_TRAP; // WFI
-                    default: begin
-                        // SFENCE.VMA permits both register operands and requires rd=x0.
-                        if ((raw_instr & 32'hfe007fff) != 32'h12000073 || privilege == PRIV_U)
-                            mode_action = MODE_TRAP;
-                    end
+                    // MRET requires M-mode. SRET may execute in S-mode or M-mode.
+                    INSN_MRET: mode_action = privilege == PRIV_M ? MODE_MRET : MODE_TRAP;
+                    INSN_SRET: mode_action = privilege != PRIV_U ? MODE_SRET : MODE_TRAP;
+                    INSN_WFI, INSN_SFENCE_VMA:
+                        mode_action = privilege != PRIV_U ? MODE_KEEP : MODE_TRAP;
+                    default: ;
                 endcase
             end
         end
     end
 
-    assign JalrE = acceptE && jalr && mode_action == MODE_KEEP;
-    assign redirect = mode_action != MODE_KEEP || (acceptE && ((branch_en && taken) || jump));
-    assign branch_target = mode_action != MODE_KEEP ? target_pc : pc + imm;
+    // Select at most one tval source. Interrupts and ECALL report zero.
+    assign trap_value = ({XLEN{tval_source[0]}} & xword_t'(raw_instr)) |
+                        ({XLEN{tval_source[1]}} & data_addr) |
+                        ({XLEN{tval_source[2]}} & pc);
+
+    assign mode_redirect = mode_action != MODE_KEEP;
+    assign JalrE = acceptE && jalr && !mode_redirect;
+    assign redirect = mode_redirect || (acceptE && ((branch_en && branch_taken) || jump));
+    // AUIPC uses the same PC-relative sum as branches and JAL.
+    assign pc_relative = pc + imm;
+    assign branch_target = mode_redirect ? target_pc : pc_relative;
 endmodule

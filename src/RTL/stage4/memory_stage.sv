@@ -24,8 +24,7 @@ module memory_stage import cpu_pkg::*; (
     assign {RdM, RegWriteM} = {m.wb.fp_write, m.wb.rd, validM && (m.wb.reg_write || m.wb.fp_write)};
 
     // Loads become available in writeback. Other results bypass from memory.
-    assign mem_forward = m.wb.result_src[1] ?
-        (m.wb.result_src[0] ? m.wb.upper_result : m.wb.pc4) : m.wb.alu;
+    assign mem_forward = m.wb.result_src[1] ? m.wb.link_or_upper : m.wb.alu;
 
     assign writeback_data = '{wb: m.wb, load_data:
         (m.wb.fp_write && m.funct3 == 2) ? box_s(ReadData[31:0]) : ReadData};

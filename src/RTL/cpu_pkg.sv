@@ -142,21 +142,21 @@ package cpu_pkg;
         fp_op_t fp_op;
         logic fp_write;
         logic [31:0] raw_instr;
-        logic reg_write, mem_write, jump, jalr, branch_en, alu_src, word_op, upper_imm_only;
+        logic reg_write, mem_write, jump, jalr, branch_en, alu_src, word_op;
         logic [1:0] result_src;
         alu_fn_t alu_fn;
         reg_tag_t rs1, rs2, rs3;
         xword_t c;
         reg_id_t rd;
         funct3_t funct3;
-        xword_t a, b, imm, upper_imm, pc, pc4;
+        xword_t a, b, imm, pc, pc4;
     } execute_t;
 
     typedef struct packed {
         logic reg_write, fp_write;
         logic [1:0] result_src;
         reg_id_t rd;
-        xword_t alu, store_data, pc4, pc, upper_result;
+        xword_t alu, store_data, pc, link_or_upper;
     } wb_data_t;
 
     typedef struct packed {

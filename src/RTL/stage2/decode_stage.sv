@@ -16,7 +16,7 @@ module decode_stage import cpu_pkg::*; (
 );
     fetch_t d;
     logic unused_ready;
-    xword_t rd1, rd2, imm, unused_rd3;
+    xword_t rd1, rd2, imm, upper_imm, unused_rd3;
     reg_id_t rs1, rs2, rs3;
     xword_t fp_a, fp_b, fp_c;
     logic word_op, csr_access, fp_rs1, fp_rs2, fp_rs3, arithmetic;
@@ -47,6 +47,8 @@ module decode_stage import cpu_pkg::*; (
         .rd_addr3(rs3), .rd_data3(fp_c),
         .wr_addr(RdW.index), .wr_data(Result), .rd_data1(fp_a), .rd_data2(fp_b));
     imm_extend ext (.instr(decoded.raw[31:7]), .immsrc(ctrl.imm_src), .immext(imm));
+    // LUI and AUIPC use the same immediate register as branches and jumps.
+    assign upper_imm = XLEN'($signed({decoded.raw[31:12], 12'b0}));
 
     assign execute_data = '{csr_op: ctrl.csr_op, muldiv: ctrl.muldiv, raw_instr: decoded.raw,
                             fp_op: ctrl.fp_op,
@@ -55,13 +57,13 @@ module decode_stage import cpu_pkg::*; (
                             reg_write: ctrl.reg_write && (!csr_access || decoded.r.rd != 0),
                             mem_write: ctrl.mem_write, jump: ctrl.jump,
                             jalr: ctrl.jalr, branch_en: ctrl.branch_en, alu_src: ctrl.alu_src,
-                            word_op: word_op, upper_imm_only: decoded.raw[5],
+                            word_op: word_op,
                             result_src: ctrl.result_src, alu_fn: alu_fn,
                             rs1: {fp_rs1, rs1}, rs2: {fp_rs2, rs2},
                             rs3: {fp_rs3, rs3}, c: fp_c,
                             rd: decoded.r.rd, funct3: decoded.r.funct3,
                             a: fp_rs1 ? fp_a : rd1,
                             b: fp_rs2 ? fp_b : rd2,
-                            imm: imm, pc: d.pc, pc4: d.pc4,
-                            upper_imm: XLEN'($signed({decoded.raw[31:12], 12'b0}))};
+                            imm: ctrl.result_src == 2'd3 ? upper_imm : imm,
+                            pc: d.pc, pc4: d.pc4};
 endmodule

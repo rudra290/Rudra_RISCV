@@ -18,7 +18,8 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
 );
     execute_t e, next_e;
     logic unused_ready, validE;
-    xword_t forwarded_a, forwarded_b, src_a, store_data, alu_result, upper_result;
+    xword_t forwarded_a, forwarded_b, src_a, store_data, alu_result;
+    xword_t pc_relative, link_or_upper;
     xword_t forwarded_c, fp_a, fp_b, fp_c;
     logic fp_double, single_source;
     logic zero, signed_less, unsigned_less;
@@ -156,8 +157,10 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
         .branch_en(e.branch_en), .jump(e.jump), .jalr(e.jalr),
         .acceptE, .zero, .signed_less, .unsigned_less,
         .privilege, .illegal_instr((csr_access && illegal) || illegal_fp), .irq_pending, .irq_code, .target_pc,
-        .mode_action, .cause, .trap_value, .redirect, .JalrE, .branch_target);
-    assign upper_result = e.upper_imm_only ? e.upper_imm : e.upper_imm + e.pc;
+        .mode_action, .cause, .trap_value, .redirect, .JalrE, .branch_target, .pc_relative);
+
+    // Select once before forwarding and writeback. Opcode bit 5 distinguishes LUI from AUIPC.
+    assign link_or_upper = e.result_src == 2'd3 ? (e.raw_instr[5] ? e.imm : pc_relative) : e.pc4;
 
     // Sign injection and moves preserve all payload bits, including signaling NaNs.
     xword_t execute_result;
@@ -185,7 +188,7 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
             memory_data.wb.alu = fp_result;
         end else memory_data = '{wb: '{reg_write: e.reg_write, fp_write: e.fp_write,
                                  result_src: e.result_src, rd: e.rd, alu: execute_result,
-                                 store_data: store_data, pc4: e.pc4, pc: e.pc,
-                                 upper_result: upper_result}, mem_write: e.mem_write, funct3: e.funct3};
+                                 store_data: store_data, pc: e.pc, link_or_upper: link_or_upper},
+                                 mem_write: e.mem_write, funct3: e.funct3};
     end
 endmodule
