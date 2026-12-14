@@ -59,7 +59,7 @@ module tb #(parameter bit MODES_ONLY = 0);
     end
 
     initial begin
-        #50000; // 34 individually bounded cases plus the RV64I program.
+        #200000; // 34 individually bounded cases plus the RV64I program.
         finish_suite(0, "FAIL: simulation timed out");
     end
 endmodule

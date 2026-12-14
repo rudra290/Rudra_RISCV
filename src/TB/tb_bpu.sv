@@ -117,18 +117,24 @@ module tb_bpu;
     xword_t fpc_bpu, fpc_nobpu, fcause_bpu, fcause_nobpu, ftval_bpu, ftval_nobpu;
     irq_inputs_t irq_bpu = '0, irq_nobpu = '0;
 
+    tl_pkg::tl_h2d_t d_bpu;
+    tl_pkg::tl_d2h_t dr_bpu;
+    tb_tl_data mem_bpu (.req(d_bpu), .rsp(dr_bpu), .store(mw_bpu),
+        .address(addr_bpu), .value(wdata_bpu), .data(rdata_bpu));
     riscv_cpu #(.RESET_PC(64'h0), .ENABLE_BPU(1'b1)) cpu_bpu (
         .clk, .reset(cpu_reset), .i_req(i_bpu), .i_rsp(ir_bpu),
-        .MemWriteM(mw_bpu), .Mem_WrAddr(addr_bpu), .Mem_WrData(wdata_bpu),
-        .ReadData(rdata_bpu), .Result(), .funct3(), .PCW(), .ALUResultW(), .WriteDataW(),
+        .d_req(d_bpu), .d_rsp(dr_bpu), .store_monitor(), .Result(), .PCW(), .ALUResultW(), .WriteDataW(),
         .fault_valid(fv_bpu), .fault_pc(fpc_bpu), .fault_cause(fcause_bpu), .fault_tval(ftval_bpu),
         .irq(irq_bpu)
     );
 
+    tl_pkg::tl_h2d_t d_nobpu;
+    tl_pkg::tl_d2h_t dr_nobpu;
+    tb_tl_data mem_nobpu (.req(d_nobpu), .rsp(dr_nobpu), .store(mw_nobpu),
+        .address(addr_nobpu), .value(wdata_nobpu), .data(rdata_nobpu));
     riscv_cpu #(.RESET_PC(64'h0), .ENABLE_BPU(1'b0)) cpu_nobpu (
         .clk, .reset(cpu_reset), .i_req(i_nobpu), .i_rsp(ir_nobpu),
-        .MemWriteM(mw_nobpu), .Mem_WrAddr(addr_nobpu), .Mem_WrData(wdata_nobpu),
-        .ReadData(rdata_nobpu), .Result(), .funct3(), .PCW(), .ALUResultW(), .WriteDataW(),
+        .d_req(d_nobpu), .d_rsp(dr_nobpu), .store_monitor(), .Result(), .PCW(), .ALUResultW(), .WriteDataW(),
         .fault_valid(fv_nobpu), .fault_pc(fpc_nobpu), .fault_cause(fcause_nobpu), .fault_tval(ftval_nobpu),
         .irq(irq_nobpu)
     );

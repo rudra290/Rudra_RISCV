@@ -36,11 +36,13 @@ module tb_zicsr;
         .clk, .reset, .req(i_req), .rsp(i_rsp), .mapped, .data(rom_data), .write_mask());
     xword_t ram[10];
     assign read_data = address < 80 ? ram[address[6:3]] : '0;
-    funct3_t size_code;
     xword_t unused_result, unused_pc_w, unused_alu, unused_data_w;
+    tl_pkg::tl_h2d_t d_req;
+    tl_pkg::tl_d2h_t d_rsp;
+    tb_tl_data memory (.req(d_req), .rsp(d_rsp), .store(mem_write),
+        .address(address), .value(store_data), .data(read_data));
     riscv_cpu #(.RESET_PC(BOOT_PC), .HART_ID(HART)) dut (.irq('0),
-        .clk, .reset, .i_req, .i_rsp, .MemWriteM(mem_write),
-        .Mem_WrAddr(address), .Mem_WrData(store_data), .ReadData(read_data), .funct3(size_code),
+        .clk, .reset, .i_req, .i_rsp, .d_req, .d_rsp, .store_monitor(),
         .fault_valid, .fault_pc, .fault_cause, .fault_tval,
         .Result(unused_result), .PCW(unused_pc_w), .ALUResultW(unused_alu), .WriteDataW(unused_data_w));
 
@@ -54,10 +56,10 @@ module tb_zicsr;
             intent_errors <= 0;
             bad_store <= 0;
         end else begin
-            if (dut.dp.StallD) stalls <= stalls + 1;
+            if (dut.dp.hu.lwStall) stalls <= stalls + 1;
             if (mem_write) begin
                 if (address < 80) ram[address[6:3]] <= store_data;
-                if (address !== 64'(stores)*8 || size_code !== 3) bad_store <= 1;
+                if (address !== 64'(stores)*8 || d_req.a.size !== 3) bad_store <= 1;
                 stores <= stores + 1;
             end
             if (dut.dp.execute.csrs.accept && !dut.dp.execute.csrs.illegal) begin

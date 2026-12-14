@@ -65,7 +65,7 @@ module tb_privileged;
         reported = 0;
         cycles = 0;
         // Optional setup CSR probes now execute real trap handlers and returns.
-        while (!reported && cycles < 200) begin
+        while (!reported && cycles < 500) begin
             @(negedge clk);
             cycles = cycles + 1;
             if (dut.rvcpu.dp.fetch.PC === {52'b0, SLOT} && dut.rvcpu.dp.fetch.valid && dut.rvcpu.dp.fetch.instr === expected_word)
@@ -180,7 +180,7 @@ module tb_privileged;
         traps = 0;
         stores = 0;
         injected = 0;
-        repeat (800) begin
+        repeat (1800) begin
             @(negedge clk);
             // Interrupt a store before its E/M transfer. Both levels stay high
             // until acknowledged, and M must preempt the delegated S interrupt.

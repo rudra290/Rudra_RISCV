@@ -5,7 +5,7 @@
 
 module hazards_unit import cpu_pkg::*; (
     input reg_tag_t Rs1D, Rs2D, Rs3D, Rs1E, Rs2E, Rs3E, RdE,
-    input logic PCSrc, muldiv_wait, fp_wait,
+    input logic PCSrc, memory_ready, muldiv_wait, fp_wait,
     input logic [1:0] ResultSrcE,
     input reg_tag_t RdM,
     input logic RegWriteM,
@@ -28,8 +28,8 @@ module hazards_unit import cpu_pkg::*; (
     logic lwStall;
     assign lwStall = (ResultSrcE == 2'b01) & (RdE != 0) &
                      ((Rs1D == RdE) | (Rs2D == RdE) | (Rs3D == RdE));
-    assign StallF = lwStall || muldiv_wait || fp_wait;
-    assign StallD = lwStall || muldiv_wait || fp_wait;
+    assign StallF = !memory_ready || lwStall || muldiv_wait || fp_wait;
+    assign StallD = !memory_ready || lwStall || muldiv_wait || fp_wait;
     assign FlushD = PCSrc;
-    assign FlushE = (lwStall && !fp_wait) || PCSrc;
+    assign FlushE = (lwStall && memory_ready && !fp_wait) || PCSrc;
 endmodule

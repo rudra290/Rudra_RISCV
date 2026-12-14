@@ -158,7 +158,7 @@ module rv64f_checks #(parameter bit DOUBLE = 0) (input bit clk, output bit done)
         repeat (100) begin
             @(negedge clk);
             if (fault) $fatal(1, "Unexpected trap at PC %h on %h", fault_pc, tval);
-            if (dut.rvcpu.dp.StallD) stalls++;
+            if (dut.rvcpu.dp.hu.lwStall) stalls++;
             if (dut.rvcpu.dp.write_fpr) fp_writes++;
             if (store) begin
                 if (address !== (stores == 0 ? 64'd32 : 64'd40) || data !== 64'hff80_0123)

@@ -3,6 +3,7 @@
 
 # Testbench sources, relative to the src/RTL compile directory.
 ../TB/tb_pkg.sv
+../TB/tb_tl_data.sv
 ../TB/tb_rv64i.sv
 ../TB/tb_rv64i_sim.sv
 ../TB/tb_privileged.sv

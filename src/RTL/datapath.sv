@@ -9,13 +9,12 @@ module datapath import cpu_pkg::*; #(
     input decode_t ctrl,
     input alu_fn_t alu_fn,
     output instr_t decoded,
-    output logic MemWriteM,
     output tl_pkg::tl_h2d_t i_req,
     input tl_pkg::tl_d2h_t i_rsp,
-    output xword_t Mem_WrAddr, Mem_WrData,
-    input xword_t ReadData,
+    output tl_pkg::tl_h2d_t d_req,
+    input tl_pkg::tl_d2h_t d_rsp,
+    output xword_t store_monitor,
     output xword_t Result, PCW, ALUResultW, WriteDataW,
-    output funct3_t funct3,
     output logic fault_valid,
     output xword_t fault_pc, fault_cause, fault_tval,
     input irq_inputs_t irq
@@ -57,15 +56,15 @@ module datapath import cpu_pkg::*; #(
         .memory_data);
 
     memory_stage memory (
-        .clk, .reset, .issueM, .memory_ready, .validM, .memory_data, .ReadData, .MemWriteM, .RegWriteM, .funct3, .RdM,
-        .Mem_WrAddr, .Mem_WrData, .mem_forward, .writeback_data);
+        .clk, .reset, .issueM, .memory_ready, .validM, .memory_data, .d_req, .d_rsp,
+        .RegWriteM, .RdM, .store_monitor, .mem_forward, .writeback_data);
 
     writeback wb (.clk, .reset, .validM, .validW, .writeback_data, .w, .PCW, .ALUResultW, .WriteDataW, .Result);
 
     hazards_unit hu (
         .Rs1D(execute_data.rs1), .Rs2D(execute_data.rs2), .Rs3D(execute_data.rs3),
         .Rs1E, .Rs2E, .Rs3E, .RdE,
-        .PCSrc(redirect), .muldiv_wait, .fp_wait, .ResultSrcE, .RdM, .RegWriteM, .RdW,
+        .PCSrc(redirect), .memory_ready, .muldiv_wait, .fp_wait, .ResultSrcE, .RdM, .RegWriteM, .RdW,
         .RegWriteW(write_gpr || write_fpr), .StallF, .StallD, .FlushD, .FlushE,
         .ForwardAE, .ForwardBE, .ForwardCE);
 endmodule

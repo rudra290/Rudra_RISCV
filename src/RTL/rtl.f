@@ -33,7 +33,6 @@ stage3/fp_compare.sv
 stage3/branching_unit.sv
 stage3/csr_unit.sv
 stage3/execute_stage.sv
-stage4/data_mem.sv
 stage4/load_store_unit.sv
 stage4/memory_stage.sv
 stage5/writeback.sv

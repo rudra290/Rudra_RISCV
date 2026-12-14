@@ -27,11 +27,14 @@ module tb_rv64m;
     cpu_pkg::irq_inputs_t irq = '0;
     logic fault_valid, mem_write;
     logic [63:0] fault_pc, fault_cause, unused_fault_tval, store_address, store_data;
+    tl_pkg::tl_h2d_t d_req;
+    tl_pkg::tl_d2h_t d_rsp;
+    tb_tl_data memory (.req(d_req), .rsp(d_rsp), .store(mem_write),
+        .address(store_address), .value(store_data), .data(-64'd23));
     riscv_cpu #(.RESET_PC(BOOT_PC)) dut(.irq, .clk, .reset, .i_req, .i_rsp,
                   .fault_valid, .fault_pc, .fault_cause, .fault_tval(unused_fault_tval),
-                  .MemWriteM(mem_write), .Mem_WrAddr(store_address),
-                  .Mem_WrData(store_data), .ReadData(-64'd23),
-                  .Result(result), .funct3(), .PCW(pc_w), .ALUResultW(), .WriteDataW());
+                  .d_req, .d_rsp, .store_monitor(),
+                  .Result(result), .PCW(pc_w), .ALUResultW(), .WriteDataW());
 
     // Count execute stalls including the edge that captures forwarded operands.
     int multiply_stalls;

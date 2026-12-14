@@ -7,6 +7,7 @@ module pl_riscv_cpu import cpu_pkg::*; #(
     parameter logic [63:0] RESET_PC = BOOT_PC,
     parameter xword_t HART_ID = '0,
     parameter bit ENABLE_BPU = 1'b1,
+    parameter int unsigned I_LATENCY = 1, D_LATENCY = 1,
     parameter string PROGRAM_IMAGE = "Output/rv64i_test.hex"
 ) (
     input logic clk, reset,
@@ -19,29 +20,34 @@ module pl_riscv_cpu import cpu_pkg::*; #(
     output xword_t fault_pc, fault_cause, fault_tval,
     input irq_inputs_t irq
 );
-    tl_pkg::tl_h2d_t i_req;
-    tl_pkg::tl_d2h_t i_rsp;
-    logic [63:0] rom_data;
-    logic rom_mapped;
-    logic [7:0] unused_mask;
-    logic [63:0] DataAdr_cpu, WriteData_cpu;
-    funct3_t Store, funct3;
-    logic        MemWrite_cpu;
+    tl_pkg::tl_h2d_t i_req, d_req, rom_req, ram_req;
+    tl_pkg::tl_d2h_t i_rsp, d_rsp, rom_rsp, ram_rsp;
+    xword_t rom_data, ram_data, store_monitor;
+    logic rom_mapped, ext_store;
+    logic [7:0] unused_mask, ram_mask;
 
-    logic ext_store;
-    assign ext_store = Ext_MemWrite && reset;
+    riscv_cpu #(.RESET_PC(RESET_PC), .HART_ID(HART_ID), .ENABLE_BPU(ENABLE_BPU)) rvcpu (.*);
+    tl_interconnect fabric (.*);
 
-    riscv_cpu #(.RESET_PC(RESET_PC), .HART_ID(HART_ID), .ENABLE_BPU(ENABLE_BPU)) rvcpu (
-        .MemWriteM(MemWrite_cpu), .Mem_WrAddr(DataAdr_cpu), .Mem_WrData(WriteData_cpu), .*);
     instr_rom #(.PROGRAM_IMAGE(PROGRAM_IMAGE)) instrmem (
-        .address(i_req.a.address), .data(rom_data), .mapped(rom_mapped));
-    tl_mem_slave #(.READ_ONLY(1)) imem (
-        .clk, .reset, .req(i_req), .rsp(i_rsp), .mapped(rom_mapped), .data(rom_data), .write_mask(unused_mask));
-    data_mem datamem (.clk, .wr_en(MemWrite), .funct3(Store), .wr_addr(DataAdr),
-                      .wr_data(WriteData), .rd_data_mem(ReadData));
+        .address(rom_req.a.address), .data(rom_data), .mapped(rom_mapped));
+    tl_mem_slave #(.READ_ONLY(1), .LATENCY(I_LATENCY)) imem (
+        .clk, .reset, .req(rom_req), .rsp(rom_rsp), .mapped(rom_mapped),
+        .data(rom_data), .write_mask(unused_mask));
+    tl_mem_slave #(.LATENCY(D_LATENCY)) dmem (
+        .clk, .reset, .req(ram_req), .rsp(ram_rsp), .mapped(1'b1),
+        .data(ram_data), .write_mask(ram_mask));
 
-    assign Store = ext_store ? 3'b010 : funct3;
-    assign MemWrite  = ext_store ? 1'b1 : MemWrite_cpu;
-    assign WriteData = ext_store ? Ext_WriteData : WriteData_cpu;
-    assign DataAdr   = reset ? Ext_DataAdr : DataAdr_cpu;
+    // Reset-only word loader bypasses the inactive TL ports.
+    assign ext_store = reset && Ext_MemWrite;
+    data_ram64 datamem (
+        .clk, .address(reset ? Ext_DataAdr : ram_req.a.address),
+        .write_data(ext_store ? {2{Ext_WriteData[31:0]}} : ram_req.a.data),
+        .write_mask(ext_store ? (Ext_DataAdr[2] ? 8'hf0 : 8'h0f) : ram_mask), .data(ram_data));
+
+    // Preserve the test wrapper's unshifted store trace on the A handshake.
+    assign MemWrite = ext_store || (d_req.a_valid && d_rsp.a_ready && d_req.a.opcode != tl_pkg::Get);
+    assign DataAdr = reset ? Ext_DataAdr : d_req.a.address;
+    assign WriteData = ext_store ? Ext_WriteData : store_monitor;
+    assign ReadData = reset ? ram_data : d_rsp.d.data;
 endmodule

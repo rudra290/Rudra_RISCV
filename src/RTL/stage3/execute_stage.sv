@@ -29,7 +29,7 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     // operand until all operands are ready, including while draining for IRQ.
     always_comb begin
         next_e = execute_data;
-        if (fp_wait) begin
+        if (fp_wait || !memory_ready) begin
             next_e = e;
             next_e.a = forwarded_a;
             next_e.b = forwarded_b;
@@ -38,7 +38,7 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     end
 
     fifo #(.T(execute_t), .DEPTH(1)) decode_execute (
-        .clk, .flush(FlushE), .in_valid(validD || fp_wait), .in_ready(unused_ready), .in_data(next_e),
+        .clk, .flush(FlushE), .in_valid(memory_ready ? (validD || fp_wait) : validE), .in_ready(unused_ready), .in_data(next_e),
         .out_ready(!muldiv_wait), .out_valid(validE), .out_data(e));
 
     assign {Rs1E, Rs2E, Rs3E, RdE, ResultSrcE} = {e.rs1, e.rs2, e.rs3, e.fp_write, e.rd, e.result_src};
@@ -61,7 +61,7 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     funct3_t frm, rounding;
     logic muldiv_request, muldiv_done;
     xword_t muldiv_result;
-    assign muldiv_request = validE && e.muldiv && !fp_wait && !irq_pending && !reset;
+    assign muldiv_request = validE && memory_ready && e.muldiv && !fp_wait && !irq_pending && !reset;
     assign muldiv_wait = muldiv_request && !muldiv_done;
     assign acceptE = validE && memory_ready && !reset && !muldiv_wait && !fp_wait;
     muldiv_unit md (.clk, .request(muldiv_request), .accept(acceptE), .done(muldiv_done),
@@ -94,7 +94,7 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     // remain unissued until ready, so a trap can discard and retry them.
     assign drain_fp = validE && fp_busy &&
                       (!fp_arithmetic || fp_iterative(e.fp_op) || fp_dependency || illegal_fp || irq_pending);
-    assign iterative_request = validE && fp_iterative(e.fp_op) && !fp_busy &&
+    assign iterative_request = validE && memory_ready && fp_iterative(e.fp_op) && !fp_busy &&
                                !illegal_fp && !irq_pending && !reset;
     assign fp_wait = drain_fp || (iterative_request && !iterative_ready);
     assign fp_issue = acceptE && !fault_now && fp_arithmetic;
@@ -179,8 +179,9 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
             execute_result = compare_result;
     end
 
-    // The always-ready memory FIFO is shared. Arithmetic only issues into
-    // the arithmetic pipeline, so it cannot contend with an older result for this slot.
+    // Non-arithmetic instructions drain the FP pipe before entering M.
+    // A blocked load/store therefore never overlaps an FP completion.
+    always_ff @(posedge clk) if (!reset && fp_done) assert (memory_ready);
     always_comb begin
         if (fp_done) begin
             memory_data = '0;
