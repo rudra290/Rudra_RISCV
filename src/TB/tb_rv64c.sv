@@ -8,11 +8,16 @@ module tb_rv64c;
     always #5 clk = !clk;
     logic mem_write;
     logic [63:0] address, data;
+    logic [63:0] unused_read_data, unused_pc_w, unused_result, unused_alu_w, unused_data_w;
+    logic [63:0] unused_fault_pc, unused_fault_cause, unused_fault_tval;
+    logic unused_fault_valid;
     pl_riscv_cpu #(.PROGRAM_IMAGE("Output/rv64c_test.hex")) dut (
-                      .clk, .reset, .irq('0), .Ext_MemWrite(1'b0), .Ext_DataAdr('0),
-                      .Ext_WriteData('0), .MemWrite(mem_write), .DataAdr(address),
-                      .WriteData(data), .ReadData(), .PCW(), .Result(), .ALUResultW(),
-                      .WriteDataW(), .fault_valid(), .fault_pc(), .fault_cause(), .fault_tval());
+        .clk, .reset, .irq('0), .Ext_MemWrite(1'b0), .Ext_DataAdr('0),
+        .Ext_WriteData('0), .MemWrite(mem_write), .DataAdr(address),
+        .WriteData(data), .ReadData(unused_read_data), .PCW(unused_pc_w),
+        .Result(unused_result), .ALUResultW(unused_alu_w),
+        .WriteDataW(unused_data_w), .fault_valid(unused_fault_valid),
+        .fault_pc(unused_fault_pc), .fault_cause(unused_fault_cause), .fault_tval(unused_fault_tval));
 
     localparam logic [63:0] ADDRESSES[5] = '{172, 184, 112, 136, 0};
     int stores, report;

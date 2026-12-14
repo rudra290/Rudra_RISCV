@@ -8,9 +8,15 @@ module tb_tl_unified (output bit done);
     always #5 clk = !clk;
     xword_t address, value, fault_pc, fault_cause, fault_tval;
     logic fault_valid;
+    xword_t pc_w;
+    logic unused_mem_write;
+    logic [63:0] unused_write_data, unused_address, unused_read_data, unused_result, unused_alu_w;
+    logic [63:0] unused_data_w;
     pl_riscv_cpu #(.UNIFIED(1), .I_LATENCY(2), .D_LATENCY(5)) dut (
         .clk, .reset, .irq('0), .Ext_MemWrite(seed), .Ext_DataAdr(address), .Ext_WriteData(value),
-        .MemWrite(), .WriteData(), .DataAdr(), .ReadData(), .PCW(), .Result(), .ALUResultW(), .WriteDataW(),
+        .MemWrite(unused_mem_write), .WriteData(unused_write_data), .DataAdr(unused_address),
+        .ReadData(unused_read_data), .PCW(pc_w), .Result(unused_result), .ALUResultW(unused_alu_w),
+        .WriteDataW(unused_data_w),
         .fault_valid, .fault_pc, .fault_cause, .fault_tval);
 
     initial begin
@@ -26,7 +32,7 @@ module tb_tl_unified (output bit done);
         seed = 0;
         reset = 0;
         // The default linked program runs without any RAM routine.
-        wait (dut.rvcpu.dp.validW && dut.PCW == 24);
+        wait (dut.rvcpu.dp.validW && pc_w == 24);
         @(negedge clk);
         assert (!fault_valid && dut.datamem.data_ram[2] == 42);
         reset = 1;

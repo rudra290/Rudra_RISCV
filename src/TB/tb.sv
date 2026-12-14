@@ -3,10 +3,9 @@
 
 `timescale 1 ns/1 ns
 
-module tb #(parameter bit MODES_ONLY = 0);
+module tb #(parameter bit MODES_ONLY = 0) (output bit privilege_cases_done);
     string waveform_path;
     logic rv64i_done, rv64i_passed;
-    bit privilege_cases_done;
     tb_rv64i rv64i(rv64i_done, rv64i_passed);
 
     tb_machine machine_mode();

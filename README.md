@@ -154,7 +154,7 @@ Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C, RV64F, RV64D and Zics
 
 Selectors are case-insensitive. Separate named extensions with an underscore. Repeated extensions run once. Omitting the selector runs RV64IMFDC_Zicsr. Use `uv run sim RV64IMC_Zicsr` to skip both FP benches. Run `uv run sim FIFO` separately for the FIFO utility bench.
 
-The runner uses `src/RTL/rtl.f` and [the testbench file list](src/TB/tb.f). It runs every available requested bench and writes the combined summary to `results.txt`. A missing bench or a failed check gives the command a nonzero exit status. A single bench writes `Output/waveform.vcd`. Combined runs write separate waveforms such as `Output/waveform_i.vcd` and `Output/waveform_m.vcd`.
+The runner uses `src/RTL/rtl.f` and [the testbench file list](src/TB/tb.f). The standalone FIFO test compiles only the FIFO, its checker and the testbench. Each invocation runs all available requested benches and writes the combined summary to `results.txt`. A missing bench or a failed check gives the command a nonzero exit status. A single bench writes `Output/waveform.vcd`. Combined runs write separate waveforms such as `Output/waveform_i.vcd` and `Output/waveform_m.vcd`.
 
 To run the M bench manually:
 
@@ -166,7 +166,11 @@ cd ../..
 /tmp/rudra-riscv-verilator/Vtb_rv64m
 ```
 
-Verilator currently emits RTL/testbench warnings; `-Wno-fatal` keeps those warnings visible without treating them as build errors.
+The runner enables `-Wall` and keeps warnings visible with `-Wno-fatal`. To check a bench with warnings treated as errors, run the following from `src/RTL`. Replace `tb_rv64i_sim` with the desired processor or TileLink top.
+
+```bash
+verilator --lint-only --sv --assert --timing -Wall --top-module tb_rv64i_sim -f rtl.f -f ../TB/tb.f
+```
 
 The source lists contain SystemVerilog packages, packed structs, parameterized types, and classes. Use Verilator 5 or later with `--sv` for these sources.
 

@@ -14,10 +14,13 @@ module tb_rv64i(output logic done, output logic passed);
 
     logic unused_fault_valid;
     logic [63:0] unused_fault_pc, unused_fault_cause, unused_fault_tval;
-    pl_riscv_cpu uut (.irq('0), .ALUResultW(DataAdrW), .WriteData(), .DataAdr(), .ReadData(),
+    logic [63:0] unused_write_data, unused_address, unused_read_data;
+    logic unused_mem_write;
+    pl_riscv_cpu uut (.irq('0), .ALUResultW(DataAdrW), .WriteData(unused_write_data),
+        .DataAdr(unused_address), .ReadData(unused_read_data),
         .fault_valid(unused_fault_valid), .fault_pc(unused_fault_pc),
         .fault_cause(unused_fault_cause), .fault_tval(unused_fault_tval),
-                     .MemWrite(), .*);
+        .MemWrite(unused_mem_write), .*);
 
     localparam [63:0] SIGN_BIT = 64'h8000_0000_0000_0000;
     localparam [63:0] MEM_BASE = 64'hffff_ffff_8000_0000;
@@ -42,7 +45,8 @@ module tb_rv64i(output logic done, output logic passed);
         reset = 0;
     end
 
-    tb_pkg::rv64i_scoreboard score = new;
+    `include "rv64i_scoreboard.svh"
+    rv64i_scoreboard score = new;
     // Sample the same falling edge as register writeback.
     initial forever begin
         @(negedge clk);

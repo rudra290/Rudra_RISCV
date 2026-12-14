@@ -22,8 +22,10 @@ module tb_rv64m;
     logic mapped;
     instr_rom #(.PROGRAM_IMAGE("Output/rv64m_test.hex")) instrmem (
         .address(i_req.a.address), .data(rom_data), .mapped);
+    logic [7:0] unused_write_mask;
+    logic [63:0] unused_store_monitor, unused_alu_w, unused_data_w;
     tl_mem_slave #(.READ_ONLY(1), .LATENCY(0)) rom (
-        .clk, .reset, .req(i_req), .rsp(i_rsp), .mapped, .data(rom_data), .write_mask());
+        .clk, .reset, .req(i_req), .rsp(i_rsp), .mapped, .data(rom_data), .write_mask(unused_write_mask));
     cpu_pkg::irq_inputs_t irq = '0;
     logic fault_valid, mem_write;
     logic [63:0] fault_pc, fault_cause, unused_fault_tval, store_address, store_data;
@@ -32,9 +34,9 @@ module tb_rv64m;
     tb_tl_data memory (.req(d_req), .rsp(d_rsp), .store(mem_write),
         .address(store_address), .value(store_data), .data(-64'd23));
     riscv_cpu #(.RESET_PC(BOOT_PC)) dut(.irq, .clk, .reset, .i_req, .i_rsp,
-                  .fault_valid, .fault_pc, .fault_cause, .fault_tval(unused_fault_tval),
-                  .d_req, .d_rsp, .store_monitor(),
-                  .Result(result), .PCW(pc_w), .ALUResultW(), .WriteDataW());
+        .fault_valid, .fault_pc, .fault_cause, .fault_tval(unused_fault_tval),
+        .d_req, .d_rsp, .store_monitor(unused_store_monitor),
+        .Result(result), .PCW(pc_w), .ALUResultW(unused_alu_w), .WriteDataW(unused_data_w));
 
     // Count execute stalls including the edge that captures forwarded operands.
     int multiply_stalls;
@@ -48,34 +50,8 @@ module tb_rv64m;
         end
     end
 
-    class writeback_scoreboard;
-        bit wrote_x3 [0:CASES-1];
-        logic [63:0] writeback [0:CASES-1];
-        int checked, failures;
-        function new();
-            checked = 0;
-            failures = 0;
-            wrote_x3 = '{default: 0};
-        endfunction
-        function void record(int unsigned index, logic [63:0] value);
-            wrote_x3[index] = 1;
-            writeback[index] = value;
-        endfunction
-        function void check_result(input string mnemonic, input logic [63:0] expected);
-            integer address;
-            address = (FIRST_WORD + checked) * 4;
-            if (!wrote_x3[checked]) begin
-                $display("FAIL %s at PC %03h: no write to x3", mnemonic, address);
-                failures = failures + 1;
-            end else if (writeback[checked] !== expected) begin
-                $display("FAIL %s at PC %03h: x3=%016h expected=%016h",
-                         mnemonic, address, writeback[checked], expected);
-                failures = failures + 1;
-            end else
-                $display("PASS %s at PC %03h", mnemonic, address);
-            checked = checked + 1;
-        endfunction
-    endclass
+    typedef logic [$clog2(CASES)-1:0] case_index_t;
+    `include "writeback_scoreboard.svh"
     writeback_scoreboard score = new;
 
     task automatic check_divide_retry;
@@ -136,8 +112,6 @@ module tb_rv64m;
 
     string waveform_path, report_path, summary;
     bit arithmetic_passed;
-    localparam integer CASE_INDEX_BITS = $clog2(CASES);
-    logic [CASE_INDEX_BITS-1:0] index;
     integer cycles, report;
     initial begin
         if (!$value$plusargs("waveform=%s", waveform_path))
@@ -157,8 +131,7 @@ module tb_rv64m;
             cycles = cycles + 1;
             if (pc_w >= 64'(4 * FIRST_WORD) && pc_w < 64'(4 * HALT_WORD) &&
                 dut.dp.w.wb.reg_write === 1'b1 && dut.dp.w.wb.rd === 5'd3) begin
-                index = CASE_INDEX_BITS'((pc_w >> 2) - 64'(FIRST_WORD));
-                score.record(32'(index), result);
+                score.record(case_index_t'((pc_w >> 2) - 64'(FIRST_WORD)), result);
             end
         end
 

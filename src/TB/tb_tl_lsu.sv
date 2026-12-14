@@ -39,7 +39,7 @@ module tb_tl_lsu (output bit done);
                 end
                 d_rsp.d_valid = 1;
                 #1;
-                assert (complete && !failed);
+                assert (d_req.d_ready && complete && !failed);
                 @(negedge clk);
                 // Same-cycle load response, including the top byte lane.
                 store = 0;

@@ -11,7 +11,7 @@ module tb_privileged;
     localparam [63:0] INITIAL_MEMORY = 64'h12345678_89ab80fe;
     localparam [63:0] STORE_DATA = -64'd86;
 
-    logic clk = 0;
+    bit clk;
     always #5 clk = ~clk;
     logic reset = 1;
     logic ext_write = 0;
@@ -20,23 +20,25 @@ module tb_privileged;
     logic unused_fault_valid;
     logic [63:0] unused_fault_pc, unused_fault_cause, unused_fault_tval;
     cpu_pkg::irq_inputs_t irq = '0;
+    logic unused_mem_write;
+    logic [63:0] unused_write_data, unused_address, unused_read_data, unused_alu_w, unused_data_w;
     pl_riscv_cpu dut(.irq, .clk, .reset, .Ext_MemWrite(ext_write),
-                     .Ext_WriteData(ext_data), .Ext_DataAdr(ext_address),
-                     .PCW(pc_w), .Result(result),
+        .Ext_WriteData(ext_data), .Ext_DataAdr(ext_address),
+        .PCW(pc_w), .Result(result),
         .fault_valid(unused_fault_valid), .fault_pc(unused_fault_pc),
         .fault_cause(unused_fault_cause), .fault_tval(unused_fault_tval),
-                     .MemWrite(), .WriteData(),
-                     .DataAdr(), .ReadData(), .ALUResultW(),
-                  .WriteDataW());
+        .MemWrite(unused_mem_write), .WriteData(unused_write_data),
+        .DataAdr(unused_address), .ReadData(unused_read_data), .ALUResultW(unused_alu_w),
+        .WriteDataW(unused_data_w));
 
     integer checks = 0, failures = 0;
     logic [63:0] memory_value;
     assign memory_value = {dut.datamem.data_ram[17], dut.datamem.data_ram[16]};
 
     task automatic seed_word(input logic [63:0] address, input logic [31:0] data);
-        tb_pkg::seed_write txn = new(address, data);
-        ext_address = txn.address;
-        ext_data = 64'(txn.data);
+        assert (address[1:0] == 0) else $fatal(1, "Unaligned seed address %h", address);
+        ext_address = address;
+        ext_data = 64'(data);
         ext_write = 1;
         @(negedge clk);
     endtask

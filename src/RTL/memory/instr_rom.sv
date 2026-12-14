@@ -15,7 +15,9 @@ module instr_rom #(
     localparam int TOTAL = WORDS + (UNIFIED ? 4 : 2);
     logic [31:0] instr_ram [0:TOTAL-1];
     initial begin
-        $readmemh(PROGRAM_IMAGE, instr_ram, 0, WORDS-1);
+        // Program images may be shorter than the ROM. Load the reserved
+        // boot words last so the reset vector always comes from BOOT_IMAGE.
+        $readmemh(PROGRAM_IMAGE, instr_ram);
         $readmemh(BOOT_IMAGE, instr_ram, WORDS, TOTAL-1);
     end
     localparam int W = $clog2(TOTAL);

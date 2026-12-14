@@ -8,13 +8,16 @@ module tb_tl_latency (output bit done);
     always #5 clk = !clk;
     int delay_cycles;
     logic fault_valid, mapped;
+    logic [63:0] fault_pc, fault_cause, fault_tval;
     logic [63:0] pc, result, rom_data, ram_data;
     tl_h2d_t i_req, d_req, rom_req, ram_req;
     tl_d2h_t i_rsp, d_rsp, rom_rsp, ram_rsp;
+    logic [63:0] unused_store_monitor, unused_alu_w, unused_data_w;
     riscv_cpu #(.RESET_PC(cpu_pkg::BOOT_PC)) cpu (
         .clk, .reset, .irq('0), .i_req, .i_rsp, .d_req, .d_rsp,
-        .fault_valid, .fault_pc(), .fault_cause(), .fault_tval(),
-        .store_monitor(), .Result(result), .PCW(pc), .ALUResultW(), .WriteDataW());
+        .fault_valid, .fault_pc, .fault_cause, .fault_tval,
+        .store_monitor(unused_store_monitor), .Result(result), .PCW(pc), .ALUResultW(unused_alu_w),
+        .WriteDataW(unused_data_w));
     tl_interconnect fabric (.*);
     instr_rom rom (.address(rom_req.a.address), .data(rom_data), .mapped);
     logic [7:0] enables;
@@ -45,7 +48,8 @@ module tb_tl_latency (output bit done);
         reset = 0;
         repeat (10000) begin
             @(negedge clk);
-            assert (!fault_valid);
+            if (fault_valid)
+                $fatal(1, "Unexpected fault at PC %h cause %h tval %h", fault_pc, fault_cause, fault_tval);
             if (d_req.a_valid && d_rsp.a_ready) begin
                 assert (tx < 32);
                 if (latency == 0) transactions[tx] = d_req.a;

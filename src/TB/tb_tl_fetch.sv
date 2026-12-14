@@ -51,6 +51,7 @@ module tb_tl_fetch (output bit done);
         @(negedge clk);
         assert (valid && item.pc == 'h102 && item.instr == 'h12300093 && !item.fetch_fault);
         @(negedge clk);
+        assert (!item.fault_upper && item.pred == '0);
         assert (valid && item.pc == 'h106 && item.pc4 == 'h108);
         // All IDs in flight. Accept in order and respond in reverse.
         stall = 1;

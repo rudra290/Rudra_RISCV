@@ -6,7 +6,7 @@
 module tb_bpu;
     import cpu_pkg::*;
 
-    logic clk = 0;
+    bit clk;
     always #5 clk = ~clk;
 
     int checked = 0, failures = 0;
@@ -100,7 +100,7 @@ module tb_bpu;
     function automatic tl_pkg::tl_d2h_t fetch_rom(input tl_pkg::tl_h2d_t req);
         logic [3:0] idx;
         idx = req.a.address[6:3];
-        return '{a_ready: 1, d_valid: req.a_valid, d: tl_pkg::reply(req.a,
+        return '{a_ready: req.d_ready, d_valid: req.a_valid, d: tl_pkg::reply(req.a,
                  {rom[{idx,1'b1}], rom[{idx,1'b0}]}, 0)};
     endfunction
     assign ir_bpu = fetch_rom(i_bpu);
@@ -121,20 +121,26 @@ module tb_bpu;
     tl_pkg::tl_d2h_t dr_bpu;
     tb_tl_data mem_bpu (.req(d_bpu), .rsp(dr_bpu), .store(mw_bpu),
         .address(addr_bpu), .value(wdata_bpu), .data(rdata_bpu));
+    xword_t unused_store_monitor_bpu, unused_result_bpu, unused_pc_w_bpu, unused_alu_w_bpu, unused_data_w_bpu;
     riscv_cpu #(.RESET_PC(64'h0), .ENABLE_BPU(1'b1)) cpu_bpu (
         .clk, .reset(cpu_reset), .i_req(i_bpu), .i_rsp(ir_bpu),
-        .d_req(d_bpu), .d_rsp(dr_bpu), .store_monitor(), .Result(), .PCW(), .ALUResultW(), .WriteDataW(),
+        .d_req(d_bpu), .d_rsp(dr_bpu), .store_monitor(unused_store_monitor_bpu), .Result(unused_result_bpu),
+        .PCW(unused_pc_w_bpu), .ALUResultW(unused_alu_w_bpu), .WriteDataW(unused_data_w_bpu),
         .fault_valid(fv_bpu), .fault_pc(fpc_bpu), .fault_cause(fcause_bpu), .fault_tval(ftval_bpu),
         .irq(irq_bpu)
     );
 
+    xword_t unused_store_monitor_nobpu, unused_result_nobpu, unused_pc_w_nobpu;
+    xword_t unused_alu_w_nobpu, unused_data_w_nobpu;
     tl_pkg::tl_h2d_t d_nobpu;
     tl_pkg::tl_d2h_t dr_nobpu;
     tb_tl_data mem_nobpu (.req(d_nobpu), .rsp(dr_nobpu), .store(mw_nobpu),
         .address(addr_nobpu), .value(wdata_nobpu), .data(rdata_nobpu));
     riscv_cpu #(.RESET_PC(64'h0), .ENABLE_BPU(1'b0)) cpu_nobpu (
         .clk, .reset(cpu_reset), .i_req(i_nobpu), .i_rsp(ir_nobpu),
-        .d_req(d_nobpu), .d_rsp(dr_nobpu), .store_monitor(), .Result(), .PCW(), .ALUResultW(), .WriteDataW(),
+        .d_req(d_nobpu), .d_rsp(dr_nobpu), .store_monitor(unused_store_monitor_nobpu),
+        .Result(unused_result_nobpu), .PCW(unused_pc_w_nobpu), .ALUResultW(unused_alu_w_nobpu),
+        .WriteDataW(unused_data_w_nobpu),
         .fault_valid(fv_nobpu), .fault_pc(fpc_nobpu), .fault_cause(fcause_nobpu), .fault_tval(ftval_nobpu),
         .irq(irq_nobpu)
     );
@@ -275,11 +281,14 @@ module tb_bpu;
             end
             if (fv_bpu) begin
                 irq_seen = 1'b1;
-                check(fcause_bpu === ((64'd1 << 63) | 64'd11) && fpc_bpu === 64'h20,
+                check(fcause_bpu === ((64'd1 << 63) | 64'd11) && fpc_bpu === 64'h20 && ftval_bpu === 0,
                       "IRQ overrides predicted-taken branch at PC 0x20");
                 irq_bpu.machine_external = 1'b0;
             end
-            if (fv_nobpu) irq_nobpu.machine_external = 1'b0;
+            if (fv_nobpu) begin
+                assert (fcause_nobpu == 64'h8000_0000_0000_000b && fpc_nobpu == 64'h20 && ftval_nobpu == 0);
+                irq_nobpu.machine_external = 1'b0;
+            end
             if (stores_bpu == 2 && stores_nobpu == 2) break;
         end
 

@@ -3,10 +3,11 @@
 
 `timescale 1ns/1ns
 module tb_modes;
-    tb #(.MODES_ONLY(1)) suite();
+    bit privilege_cases_done;
+    tb #(.MODES_ONLY(1)) suite (.privilege_cases_done);
 
     initial begin
-        wait (suite.privilege_cases_done);
+        wait (privilege_cases_done);
         // Replay identical exceptions and interrupts with both vector modes.
         suite.priv.run_transitions(0);
         suite.priv.run_transitions(1);

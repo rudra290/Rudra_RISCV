@@ -19,11 +19,15 @@ UTILITY_BENCHES = {"FIFO": "tb_fifo", "MODES": "tb_modes", "BPU": "tb_bpu", "TIL
 
 
 def run_bench(top: str, build: Path, waveform: Path) -> tuple[int, str]:
+    # The standalone FIFO checker has no CPU or TileLink dependencies.
+    sources = ["-f", "rtl.f", "-f", "../TB/tb.f"]
+    if top == "tb_fifo":
+        sources = ["common/fifo.sv", "../TB/fifo_checker.sv", "../TB/tb_fifo.sv"]
     build_result = subprocess.run(
         [
             "verilator", "--sv", "--binary", "--assert", "--timing", "--trace", "--trace-structs",
             "-Wall", "-Wno-fatal", "--top-module", top, "--Mdir", str(build),
-            "-f", "rtl.f", "-f", "../TB/tb.f",
+            *sources,
         ],
         cwd=ROOT / "src" / "RTL",
         check=False,

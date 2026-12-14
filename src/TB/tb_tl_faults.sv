@@ -9,15 +9,18 @@ module tb_tl_faults (output bit done);
     logic [63:0] fault_pc, fault_cause, fault_tval, program_word;
     tl_h2d_t i_req, d_req;
     tl_d2h_t i_rsp, d_rsp, response;
+    logic [63:0] unused_store_monitor, unused_result, unused_pc_w, unused_alu_w, unused_data_w;
+    logic [7:0] unused_write_mask_rom, unused_write_mask_ram;
     riscv_cpu cpu (.clk, .reset, .irq('0), .i_req, .i_rsp, .d_req, .d_rsp,
         .fault_valid, .fault_pc, .fault_cause, .fault_tval,
-        .store_monitor(), .Result(), .PCW(), .ALUResultW(), .WriteDataW());
+        .store_monitor(unused_store_monitor), .Result(unused_result), .PCW(unused_pc_w),
+        .ALUResultW(unused_alu_w), .WriteDataW(unused_data_w));
     tl_mem_slave #(.READ_ONLY(1)) rom (
         .clk, .reset, .req(i_req), .rsp(i_rsp), .mapped(!deny_i && i_req.a.address == 0),
-        .data(program_word), .write_mask());
+        .data(program_word), .write_mask(unused_write_mask_rom));
     tl_mem_slave #(.LATENCY(5)) ram (
         .clk, .reset, .req(d_req), .rsp(response), .mapped(corrupt_d),
-        .data('1), .write_mask());
+        .data('1), .write_mask(unused_write_mask_ram));
     always_comb begin
         d_rsp = response;
         if (corrupt_d) d_rsp.d.corrupt = 1;

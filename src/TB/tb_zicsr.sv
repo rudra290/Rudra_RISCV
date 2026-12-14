@@ -32,8 +32,10 @@ module tb_zicsr;
     logic mapped;
     instr_rom #(.PROGRAM_IMAGE("Output/zicsr_test.hex")) instrmem (
         .address(image_pc), .data(rom_data), .mapped);
+    logic [7:0] unused_write_mask;
+    logic [63:0] unused_store_monitor;
     tl_mem_slave #(.READ_ONLY(1), .LATENCY(0)) rom (
-        .clk, .reset, .req(i_req), .rsp(i_rsp), .mapped, .data(rom_data), .write_mask());
+        .clk, .reset, .req(i_req), .rsp(i_rsp), .mapped, .data(rom_data), .write_mask(unused_write_mask));
     xword_t ram[10];
     assign read_data = address < 80 ? ram[address[6:3]] : '0;
     xword_t unused_result, unused_pc_w, unused_alu, unused_data_w;
@@ -42,7 +44,7 @@ module tb_zicsr;
     tb_tl_data memory (.req(d_req), .rsp(d_rsp), .store(mem_write),
         .address(address), .value(store_data), .data(read_data));
     riscv_cpu #(.RESET_PC(BOOT_PC), .HART_ID(HART)) dut (.irq('0),
-        .clk, .reset, .i_req, .i_rsp, .d_req, .d_rsp, .store_monitor(),
+        .clk, .reset, .i_req, .i_rsp, .d_req, .d_rsp, .store_monitor(unused_store_monitor),
         .fault_valid, .fault_pc, .fault_cause, .fault_tval,
         .Result(unused_result), .PCW(unused_pc_w), .ALUResultW(unused_alu), .WriteDataW(unused_data_w));
 
