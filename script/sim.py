@@ -6,13 +6,14 @@ import subprocess
 import sys
 import tempfile
 
-from script.fp_vectors import write_divsqrt_vectors, write_vectors
+from script.fp_vectors import D, S, write_divsqrt_vectors, write_vectors
 from script.tools import SIMULATION_TOOLS, missing_tools
 
 
 ROOT = Path(__file__).resolve().parents[1]
 TESTBENCHES = {
-    "I": "tb_rv64i_sim", "M": "tb_rv64m", "C": "tb_rv64c", "F": "tb_rv64f", "Zicsr": "tb_zicsr",
+    "I": "tb_rv64i_sim", "M": "tb_rv64m", "C": "tb_rv64c", "F": "tb_rv64f",
+    "D": "tb_rv64d", "Zicsr": "tb_zicsr",
 }
 UTILITY_BENCHES = {"FIFO": "tb_fifo", "MODES": "tb_modes"}
 
@@ -32,12 +33,13 @@ def run_bench(top: str, build: Path, waveform: Path) -> tuple[int, str]:
 
     report = build / "result.txt"
     args = [str(build / f"V{top}"), f"+waveform={waveform}", f"+report={report}"]
-    if top == "tb_rv64f":
+    if top in ("tb_rv64f", "tb_rv64d"):
+        precision = D if top == "tb_rv64d" else S
         vectors = build / "arithmetic.txt"
-        count = write_vectors(vectors)
+        count = write_vectors(vectors, fp=precision)
         args.extend([f"+vectors={vectors}", f"+count={count}"])
         iterative = build / "divsqrt.txt"
-        iterative_count = write_divsqrt_vectors(iterative)
+        iterative_count = write_divsqrt_vectors(iterative, fp=precision)
         args.extend([f"+iterative={iterative}", f"+iterative_count={iterative_count}"])
     simulation = subprocess.run(
         args,

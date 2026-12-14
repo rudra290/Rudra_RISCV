@@ -4,7 +4,7 @@ A 5-stage pipelined **64-bit RISC-V** processor implemented in SystemVerilog, fe
 
 The core implements the existing 37 integer instruction mnemonics with RV64I semantics. The register file has 32 × 64-bit registers. Instructions occupy two or four bytes, and register and immediate shifts use six-bit shift counts.
 
-The combinational RV64C decoder expands 16-bit integer instructions into ordinary 32-bit instructions before the existing controller. The instruction ROM packs halfwords low first. At the bare core interface, `Instr[15:0]` holds the halfword at `PC` and `Instr[31:16]` holds the halfword at `PC+2`. Unsupported compressed encodings, including compressed double-precision forms, raise an illegal-instruction trap.
+The combinational RV64C decoder expands 16-bit integer instructions and C.FLD, C.FSD, C.FLDSP and C.FSDSP into ordinary 32-bit instructions before the existing controller. The instruction ROM packs halfwords low first. At the bare core interface, `Instr[15:0]` holds the halfword at `PC` and `Instr[31:16]` holds the halfword at `PC+2`. Unsupported compressed encodings raise an illegal-instruction trap.
 
 The RV64M extension adds all 13 multiply, divide and remainder instructions. The modified Booth multiplier processes four radix-4 digits (eight bits) per clock. A Dadda tree reduces the four partial products, the sign corrections and the accumulator to two rows before a single final addition. The unit reuses this tree each cycle and isolates the divider input during multiplication. Including operand capture, MUL, MULH, MULHSU and MULHU stall execute for nine cycles and MULW for five. Restoring division and remainder take 64 iterations, including word operations. Division by zero takes a short path. While the unit runs, fetch and decode stall and older instructions drain. An interrupt can preempt the operation and return to its PC for retry.
 
@@ -43,11 +43,11 @@ The standalone FIFO also supports deeper queues and simultaneous dequeue/enqueue
 
 The RV64 core resets in M and executes in M, S or U after trap returns. Its 21 machine and supervisor CSR addresses implement Zicsr, delegated status and interrupt views, Bare-only satp and a parameterized mhartid. ECALL, EBREAK and illegal SYSTEM accesses update the destination trap CSRs and redirect to mtvec or stvec. MRET and SRET restore privilege and interrupt enables. WFI resumes immediately in M/S, and SFENCE.VMA completes with Bare addressing. Both trap in U. [Register map and trap behavior](Docs/CSR.md)
 
-Connect the core or wrapper's `irq` port to synchronous machine software/timer/external and supervisor timer/external levels. Tie unused lines low. M-mode software can also set supervisor pending bits in mip. On trap entry, `fault_valid` pulses for one cycle with the saved PC, cause and trap value. Memory uses the existing Bare model. Misaligned FP word loads and stores trap with the faulting address.
+Connect the core or wrapper's `irq` port to synchronous machine software/timer/external and supervisor timer/external levels. Tie unused lines low. M-mode software can also set supervisor pending bits in mip. On trap entry, `fault_valid` pulses for one cycle with the saved PC, cause and trap value. Memory uses the existing Bare model. Misaligned FP word and doubleword loads and stores trap with the faulting address.
 
-## RV64F single precision and runtime enable
+## RV64F and RV64D floating point
 
-Both CPU tops implement the 30 RV64F instructions. Reset sets `mstatus.FS` to Off. Enable access in M-mode with the following instructions. S-mode can use `sstatus` instead. U-mode inherits the setting.
+Both CPU tops implement RV64F and RV64D with one 32 × 64-bit floating-point register file and one `fcsr`. Reset sets `mstatus.FS` to Off. Enable access in M-mode with the following instructions. S-mode can use `sstatus` instead. U-mode inherits the setting.
 
 ```asm
 li      t0, 0x2000
@@ -61,13 +61,11 @@ li      t0, 0x6000
 csrc    mstatus, t0       # Off, retains FP contents
 ```
 
-The four-stage pipeline accepts one independent arithmetic instruction per cycle across `FADD.S`, `FSUB.S`, `FMUL.S`, `FMADD.S`, `FMSUB.S`, `FNMSUB.S` and `FNMADD.S`. Fused operations preserve the entire product and round once. All eight conversions between binary32 and signed or unsigned 32-bit and 64-bit integers share the same pipeline.
+The four-stage pipeline accepts one independent add, subtract, multiply, fused operation or conversion per cycle. Single and double precision share one multiplier, alignment path, adder and rounder. Division and square root use a shared radix-2 unit before entering this pipeline. Comparisons, classification, sign injection, min/max and moves use the single-cycle execute path.
 
-`FMIN.S`, `FMAX.S`, `FEQ.S`, `FLT.S`, `FLE.S` and `FCLASS.S` use the single-cycle execute path. The core also supports `FLW`, `FSW`, `FMV.W.X`, `FMV.X.W`, `FSGNJ.S`, `FSGNJN.S` and `FSGNJX.S`. Unsupported FP encodings and FP accesses while Off trap with cause 2.
+Single-precision writes fill bits 63–32 with ones. Single-precision computations check those bits after forwarding. FLD and FSD use the existing doubleword memory path and preserve all 64 bits. Both precisions use the same FS checks, interrupt handling and sticky exception flags.
 
-`FDIV.S` and `FSQRT.S` share a radix-2 unit. They stall execute for 28 cycles for normal finite inputs, then use the common four-stage pipeline. Subnormal inputs can take up to 23 extra cycles. Special cases take a short path. See [RV64F implementation, tests and timing](Docs/RV64F.md).
-
-Use `uv run sim RV64F` to test floating-point execution and runtime access control.
+Use `uv run sim RV64FD` for both precisions. See [floating-point instructions, pipeline and verification](Docs/RV64F.md).
 
 ## Compilation & Linting
 
@@ -85,7 +83,7 @@ hex image linked at `0x0`. It defaults to `Output/rv64i_test.hex`. The bare
 to select the reset address. Its default is `0x0`.
 
 Run `uv run sim RV64I` to check the boot instructions and handoff before the
-integer test. The RV64M, RV64C, RV64F, Zicsr and MODES processor tests also run
+integer test. The RV64M, RV64C, RV64F, RV64D, Zicsr and MODES processor tests also run
 the boot code before their programs.
 
 ### Assembly test image
@@ -123,7 +121,7 @@ Setup syncs the Python environment from `uv.lock`, including Volare. If the Sky1
 
 Setup uses `apt-get` or `dnf` to install missing simulation tools when available. On other systems, provide Verilator 5 or later, GNU Make, and a C++ compiler with C++20 coroutine support on `PATH` before running setup. Use a distribution package or the [Verilator installation guide](https://verilator.org/guide/latest/install.html) if your package manager provides an older version.
 
-Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C, RV64F and Zicsr have runnable ISA benches. `FIFO` runs the standalone FIFO checks.
+Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C, RV64F, RV64D and Zicsr have runnable ISA benches. `FIFO` runs the standalone FIFO checks.
 
 | Command | Testbenches |
 | --- | --- |
@@ -131,6 +129,7 @@ Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C, RV64F and Zicsr have 
 | `uv run sim RV64M` | 34 multiply/divide writeback checks, multiply stall limits, plus reset and interrupt retry during a dependent load/divide/store sequence |
 | `uv run sim RV64C` | Mixed 16/32-bit execution, compressed loads, stores, control flow and trap returns |
 | `uv run sim RV64F` | Runtime FP enable, transfers, sign injection, 33,000 arithmetic and conversion vectors including divide and square root, 2,020 comparison and classification checks, throughput, hazards, traps and retry |
+| `uv run sim RV64D` | 41,322 arithmetic and conversion vectors, 2,020 comparison and classification checks, mixed F/D execution, boxing, compressed transfers and traps |
 | `uv run sim RV64IM` | I and M |
 | `uv run sim RV64Zicsr` | CSR bank permissions, register fields, pipeline ordering and precise fault reporting |
 | `uv run sim MODES` | M/S/U transitions, privilege checks, trap returns, interrupt priority and delegation |
@@ -138,7 +137,7 @@ Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C, RV64F and Zicsr have 
 | `uv run sim RV64IMAC` | Runs I, M and C and reports the missing A bench |
 | `uv run sim RV64IMAC_Zicsr` | Runs I, M, C and Zicsr and reports the missing A bench |
 
-Selectors are case-insensitive. Separate named extensions with an underscore. Repeated extensions run once. Omitting the selector runs RV64IMFC_Zicsr. Use `uv run sim RV64IMC_Zicsr` to skip the FP bench. Run `uv run sim FIFO` separately for the FIFO utility bench.
+Selectors are case-insensitive. Separate named extensions with an underscore. Repeated extensions run once. Omitting the selector runs RV64IMFDC_Zicsr. Use `uv run sim RV64IMC_Zicsr` to skip both FP benches. Run `uv run sim FIFO` separately for the FIFO utility bench.
 
 The runner uses `src/RTL/rtl.f` and [the testbench file list](src/TB/tb.f). It runs every available requested bench and writes the combined summary to `results.txt`. A missing bench or a failed check gives the command a nonzero exit status. A single bench writes `Output/waveform.vcd`. Combined runs write separate waveforms such as `Output/waveform_i.vcd` and `Output/waveform_m.vcd`.
 

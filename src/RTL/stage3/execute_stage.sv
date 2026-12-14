@@ -19,7 +19,8 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     execute_t e, next_e;
     logic unused_ready, validE;
     xword_t forwarded_a, forwarded_b, src_a, store_data, alu_result, upper_result;
-    logic [31:0] forwarded_c;
+    xword_t forwarded_c, fp_a, fp_b, fp_c;
+    logic fp_double, single_source;
     logic zero, signed_less, unsigned_less;
 
     // A held instruction can outlive the bypass sources. Save each forwarded
@@ -41,7 +42,7 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     assign {Rs1E, Rs2E, Rs3E, RdE, ResultSrcE} = {e.rs1, e.rs2, e.rs3, e.fp_write, e.rd, e.result_src};
     mux3 #(XLEN) bypass_a (.d0(e.a), .d1(Result), .d2(mem_forward), .sel(ForwardAE), .y(forwarded_a));
     mux3 #(XLEN) bypass_b (.d0(e.b), .d1(Result), .d2(mem_forward), .sel(ForwardBE), .y(forwarded_b));
-    mux3 #(32) bypass_c (.d0(e.c), .d1(Result[31:0]), .d2(mem_forward[31:0]), .sel(ForwardCE), .y(forwarded_c));
+    mux3 #(XLEN) bypass_c (.d0(e.c), .d1(Result), .d2(mem_forward), .sel(ForwardCE), .y(forwarded_c));
     logic acceptE, csr_access, read_intent, write_intent, illegal, fault_now;
     xword_t csr_operand, csr_result;
     privilege_mode_t privilege, target_mode;
@@ -72,6 +73,13 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
 
     // Check FS in execute so an immediately preceding status write is visible.
     logic fp_enabled, illegal_fp, iterative_request, iterative_ready, drain_fp;
+    // Check NaN boxes after forwarding. Transfers use the raw bits below.
+    // For FCVT.S.D / FCVT.D.S, bit 25 describes the destination.
+    assign fp_double = e.raw_instr[25];
+    assign single_source = (e.fp_op == FP_CVT) ? fp_double : !fp_double;
+    assign fp_a = fp_operand(forwarded_a, single_source && e.rs1.fp);
+    assign fp_b = fp_operand(forwarded_b, single_source);
+    assign fp_c = fp_operand(forwarded_c, single_source);
     assign fp_arithmetic = fp_computes(e.fp_op);
     assign rounding = e.funct3 == 3'b111 ? frm : e.funct3;
     assign illegal_fp = e.fp_op == FP_UNSUPPORTED || (e.fp_op != FP_NONE && !fp_enabled) ||
@@ -89,16 +97,16 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     assign fp_issue = acceptE && !fault_now && fp_arithmetic;
     fp_arith #(.SEQUENTIAL_PC(1)) arithmetic (
         .clk, .reset, .issue(fp_issue), .iterative_request, .iterative_ready, .op(e.fp_op),
-        .a(forwarded_a), .b(forwarded_b[31:0]), .c(forwarded_c), .rm(rounding),
+        .dbl(fp_double), .a(fp_a), .b(fp_b), .c(fp_c), .rm(rounding),
         .rd(e.rd), .rs1(e.rs1.index), .rs2(e.raw_instr[24:20]), .rs3(e.rs3.index), .pc(e.pc),
         .busy(fp_busy), .dependency(fp_dependency), .done(fp_done),
         .result_rd(fp_rd), .result_pc(fp_pc), .result(fp_result), .flags(fp_flags));
 
-    logic [31:0] compare_result;
+    xword_t compare_result;
     logic compare_invalid, fp_state_write;
     logic [4:0] commit_flags;
     fp_compare compare (
-        .op(e.fp_op), .funct3(e.funct3), .a(forwarded_a[31:0]), .b(forwarded_b[31:0]),
+        .op(e.fp_op), .funct3(e.funct3), .dbl(fp_double), .a(fp_a), .b(fp_b),
         .result(compare_result), .invalid(compare_invalid));
 
     // A comparison can set NV even with rd=x0. Suppress all effects on a
@@ -138,7 +146,7 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
     end
 
     assign src_a = e.word_op ? XLEN'(forwarded_a[31:0]) : forwarded_a;
-    assign store_data = (e.word_op || e.fp_op == FP_STORE) ? XLEN'(forwarded_b[31:0]) : forwarded_b;
+    assign store_data = (e.word_op || (e.fp_op == FP_STORE && e.funct3 == 2)) ? XLEN'(forwarded_b[31:0]) : forwarded_b;
     alu alu (.a(src_a), .b(e.alu_src ? e.imm : store_data), .alu_ctrl(e.alu_fn),
              .word_op(e.word_op), .alu_out(alu_result), .zero, .signed_less, .unsigned_less);
     assign jalr_target = {alu_result[XLEN-1:1], 1'b0};
@@ -157,17 +165,12 @@ module execute_stage import cpu_pkg::*; #(parameter xword_t HART_ID = '0) (
         execute_result = alu_result;
         if (e.muldiv) execute_result = muldiv_result;
         else if (csr_access) execute_result = csr_result;
-        else if (e.fp_op inside {FP_TO_X, FP_FROM_X}) execute_result = XLEN'($signed(forwarded_a[31:0]));
-        else if (e.fp_op inside {FP_MINMAX, FP_COMPARE, FP_CLASS})
-            execute_result = xword_t'(compare_result);
-        else if (e.fp_op == FP_SIGN) begin
-            execute_result = xword_t'(forwarded_a[30:0]);
-            case (e.funct3)
-                3'd1: execute_result[31] = ~forwarded_b[31];
-                3'd2: execute_result[31] = forwarded_a[31] ^ forwarded_b[31];
-                default: execute_result[31] = forwarded_b[31];
-            endcase
-        end
+        else if (e.fp_op == FP_TO_X)
+            execute_result = fp_double ? forwarded_a : XLEN'($signed(forwarded_a[31:0]));
+        else if (e.fp_op == FP_FROM_X)
+            execute_result = fp_double ? forwarded_a : box_s(forwarded_a[31:0]);
+        else if (e.fp_op inside {FP_MINMAX, FP_COMPARE, FP_CLASS, FP_SIGN})
+            execute_result = compare_result;
     end
 
     // The always-ready memory FIFO is shared. Arithmetic only issues into

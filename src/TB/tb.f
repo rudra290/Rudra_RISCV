@@ -23,3 +23,4 @@
 ../TB/fp_arith_checks.sv
 ../TB/fp_compare_checks.sv
 ../TB/tb_rv64f.sv
+../TB/tb_rv64d.sv

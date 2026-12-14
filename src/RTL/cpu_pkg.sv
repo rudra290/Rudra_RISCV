@@ -57,8 +57,45 @@ package cpu_pkg;
     typedef enum logic [4:0] {
         FP_NONE, FP_UNSUPPORTED, FP_LOAD, FP_STORE, FP_TO_X, FP_FROM_X, FP_SIGN,
         FP_ADD, FP_SUB, FP_MUL, FP_MADD, FP_MSUB, FP_NMSUB, FP_NMADD,
-        FP_MINMAX, FP_COMPARE, FP_CLASS, FP_TO_INT, FP_FROM_INT, FP_DIV, FP_SQRT
+        FP_MINMAX, FP_COMPARE, FP_CLASS, FP_TO_INT, FP_FROM_INT, FP_DIV, FP_SQRT, FP_CVT
     } fp_op_t;
+
+    localparam xword_t QNAN_D = 64'h7ff8_0000_0000_0000;
+    localparam xword_t QNAN_S = 64'hffff_ffff_7fc0_0000;
+
+    function automatic xword_t box_s(input logic [31:0] bits);
+        return {32'hffff_ffff, bits};
+    endfunction
+
+    function automatic xword_t fp_operand(input xword_t bits, input logic single_fmt);
+        return single_fmt && !(&bits[63:32]) ? QNAN_S : bits;
+    endfunction
+
+    // Shared internal format. Subnormals have no hidden bit and use emin.
+    typedef logic signed [12:0] fp_exp_t;
+    typedef struct packed {
+        logic sign, zero, inf, nan, snan;
+        fp_exp_t exponent;
+        logic [52:0] sig;
+    } fp_value_t;
+
+    function automatic fp_value_t unpack_fp(input xword_t bits, input logic dbl);
+        fp_value_t v;
+        logic [10:0] field;
+        logic [51:0] fraction;
+        logic special;
+        field = dbl ? bits[62:52] : {3'b0, bits[30:23]};
+        fraction = dbl ? bits[51:0] : {bits[22:0], 29'b0};
+        special = field == (dbl ? 11'd2047 : 11'd255);
+        v.sign = dbl ? bits[63] : bits[31];
+        v.zero = field == 0 && fraction == 0;
+        v.inf = special && fraction == 0;
+        v.nan = special && fraction != 0;
+        v.snan = v.nan && !fraction[51];
+        v.exponent = fp_exp_t'(field == 0 ? 11'd1 : field) - (dbl ? 13'sd1023 : 13'sd127);
+        v.sig = {field != 0, fraction};
+        return v;
+    endfunction
 
     function automatic logic fp_fused(input fp_op_t op);
         return op inside {FP_MADD, FP_MSUB, FP_NMSUB, FP_NMADD};
@@ -69,7 +106,7 @@ package cpu_pkg;
     endfunction
 
     function automatic logic fp_computes(input fp_op_t op);
-        return op inside {FP_ADD, FP_SUB, FP_MUL, FP_TO_INT, FP_FROM_INT} || fp_fused(op) || fp_iterative(op);
+        return op inside {FP_ADD, FP_SUB, FP_MUL, FP_TO_INT, FP_FROM_INT, FP_CVT} || fp_fused(op) || fp_iterative(op);
     endfunction
 
     typedef union packed {
@@ -109,7 +146,7 @@ package cpu_pkg;
         logic [1:0] result_src;
         alu_fn_t alu_fn;
         reg_tag_t rs1, rs2, rs3;
-        logic [31:0] c;
+        xword_t c;
         reg_id_t rd;
         funct3_t funct3;
         xword_t a, b, imm, upper_imm, pc, pc4;

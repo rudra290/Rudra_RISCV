@@ -29,8 +29,9 @@ module compressed_decoder import cpu_pkg::*; (
                                       reg_id_t dest, opcode_t op);
         return {imm, src, fn, dest, op};
     endfunction
-    function automatic instr_t store(logic [11:0] imm, reg_id_t src, reg_id_t base, funct3_t fn);
-        return {imm[11:5], src, base, fn, imm[4:0], STORE};
+    function automatic instr_t store(logic [11:0] imm, reg_id_t src, reg_id_t base, funct3_t fn,
+                                     opcode_t op = STORE);
+        return {imm[11:5], src, base, fn, imm[4:0], op};
     endfunction
     function automatic instr_t r_type(logic subtract, reg_id_t src2, reg_id_t src1,
                                       funct3_t fn, reg_id_t dest, opcode_t op);
@@ -45,8 +46,10 @@ module compressed_decoder import cpu_pkg::*; (
                 0: if (c[12:5] != 0) // ADDI4SPN
                     expanded = i_type({2'b0, c[10:7], c[12:11], c[5], c[6], 2'b0},
                                       5'd2, 0, prime2, OP_IMM);
+                1: expanded = i_type(double_offset, prime1, 3, prime2, LOAD_FP); // FLD
                 2: expanded = i_type(word_offset, prime1, 2, prime2, LOAD);
                 3: expanded = i_type(double_offset, prime1, 3, prime2, LOAD);
+                5: expanded = store(double_offset, prime2, prime1, 3, STORE_FP); // FSD
                 6: expanded = store(word_offset, prime2, prime1, 2);
                 7: expanded = store(double_offset, prime2, prime1, 3);
                 default: ;
@@ -81,6 +84,7 @@ module compressed_decoder import cpu_pkg::*; (
             endcase
             2'b10: case (c[15:13])
                 0: expanded = i_type({6'b0, ci}, rd, 1, rd, OP_IMM); // SLLI
+                1: expanded = i_type({3'b0, c[4:2], c[12], c[6:5], 3'b0}, 2, 3, rd, LOAD_FP); // FLDSP
                 2: if (rd != 0)
                     expanded = i_type({4'b0, c[3:2], c[12], c[6:4], 2'b0}, 2, 2, rd, LOAD);
                 3: if (rd != 0)
@@ -90,6 +94,7 @@ module compressed_decoder import cpu_pkg::*; (
                 else if (rd != 0) // JR, JALR
                     expanded = i_type(0, rd, 0, {4'b0, c[12]}, JALR);
                 else if (c[12]) expanded = 32'h00100073; // EBREAK
+                5: expanded = store({3'b0, c[9:7], c[12:10], 3'b0}, rs2, 2, 3, STORE_FP); // FSDSP
                 6: expanded = store({4'b0, c[8:7], c[12:9], 2'b0}, rs2, 2, 2);
                 7: expanded = store({3'b0, c[9:7], c[12:10], 3'b0}, rs2, 2, 3);
                 default: ;

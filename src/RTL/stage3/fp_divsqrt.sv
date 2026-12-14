@@ -2,96 +2,93 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 `timescale 1ns/1ns
-// Radix-2 binary32 division and square root. Execute holds the operation
-// until acceptance. Withdrawing request discards all partial work.
-module fp_divsqrt (
-    input logic clk, reset, request, accept, sqrt_op,
-    input logic [31:0] a, b,
+// Execute holds the operation until acceptance. Withdrawing request cancels it.
+module fp_divsqrt import cpu_pkg::*; (
+    input logic clk, reset, request, accept, sqrt_op, dbl,
+    input fp_value_t a, b,
     output logic ready, sign, nan, inf, invalid, divide_zero,
-    output logic signed [9:0] exponent,
-    output logic [26:0] significand
+    output fp_exp_t exponent,
+    output logic [55:0] significand
 );
     typedef enum logic [1:0] {IDLE, NORMALIZE, RUN, DONE} state_t;
     state_t state;
-    logic [26:0] remainder;
-    logic [24:0] operand;
-    logic [25:0] digits;
-    logic [4:0] steps;
-    logic signed [9:0] divisor_exp;
-    logic zero_a, zero_b, inf_a, inf_b, nan_a, nan_b, invalid_op;
+    logic [57:0] remainder;
+    logic [53:0] operand;
+    logic [54:0] digits;
+    logic [5:0] steps;
+    fp_exp_t divisor_exp;
+    logic invalid_op, special;
+    assign invalid_op = a.snan || (sqrt_op ? (a.sign && !a.zero && !a.nan) :
+                        (b.snan || (a.zero && b.zero) || (a.inf && b.inf)));
+    assign special = invalid_op || a.nan || a.zero || a.inf ||
+                     (!sqrt_op && (b.nan || b.zero || b.inf));
 
-    assign zero_a = a[30:0] == 0;
-    assign zero_b = !sqrt_op && b[30:0] == 0;
-    assign inf_a = a[30:0] == 31'h7f800000;
-    assign inf_b = !sqrt_op && b[30:0] == 31'h7f800000;
-    assign nan_a = a[30:0] > 31'h7f800000;
-    assign nan_b = !sqrt_op && b[30:0] > 31'h7f800000;
-    assign invalid_op = (nan_a && !a[22]) || (nan_b && !b[22]) ||
-                        (sqrt_op && a[31] && !zero_a && !nan_a) ||
-                        (zero_a && zero_b) || (inf_a && inf_b);
-
-    // Each step appends one bit. Division tries the fixed divisor. Square
-    // root brings down a radicand pair and tries (4 * partial_root + 1).
-    logic [27:0] dividend, trial;
-    logic [26:0] residue;
-    logic signed [28:0] difference;
-    assign dividend = sqrt_op ? {remainder[25:0], operand[24:23]} : {1'b0, remainder};
-    assign trial = sqrt_op ? {1'b0, digits[24:0], 2'b01} : {3'b0, operand};
-    assign difference = {1'b0, dividend} - {1'b0, trial};
-    assign residue = difference < 0 ? dividend[26:0] : difference[26:0];
+    // Non-restoring radix 2. A negative remainder adds the divisor on the
+    // next step. Root steps bring down a pair and subtract 4Q+1 or add 4Q+3.
+    logic negative, subtract;
+    logic [57:0] shifted, trial, next_rem;
+    assign negative = remainder[57];
     assign ready = state == DONE;
-    // 24 significant bits, guard, round and the exact nonzero remainder.
-    assign significand = {digits, |remainder};
+    always_comb begin
+        subtract = !negative;
+        shifted = sqrt_op ? {remainder[55:0], operand[53:52]} : remainder << 1;
+        trial = sqrt_op ? {1'b0, digits, negative, 1'b1} : {4'b0, operand};
+        if (ready) begin
+            // One final correction gives the exact sticky bit.
+            subtract = 0;
+            shifted = remainder;
+            trial = negative ? (sqrt_op ? {2'b0, digits, 1'b1} : {4'b0, operand}) : '0;
+        end
+    end
+    assign next_rem = shifted + (trial ^ {58{subtract}}) + 58'(subtract);
+    assign significand = dbl ? {digits, |next_rem} : {digits[25:0], |next_rem, 29'b0};
 
     always_ff @(posedge clk) begin
         if (reset || !request) state <= IDLE;
         else case (state)
             IDLE: begin
-                sign <= sqrt_op ? a[31] : a[31] ^ b[31];
+                sign <= sqrt_op ? a.sign : a.sign ^ b.sign;
                 invalid <= invalid_op;
-                nan <= invalid_op || nan_a || nan_b;
-                inf <= inf_a || zero_b;
-                divide_zero <= zero_b && !(zero_a || inf_a || nan_a);
+                nan <= invalid_op || a.nan || (!sqrt_op && b.nan);
+                inf <= a.inf || (!sqrt_op && b.zero);
+                divide_zero <= !sqrt_op && b.zero && !(a.zero || a.inf || a.nan);
                 digits <= '0;
-                exponent <= a[30:23] == 0 ? 10'sd1 : $signed({2'b0, a[30:23]});
-                divisor_exp <= b[30:23] == 0 ? 10'sd1 : $signed({2'b0, b[30:23]});
-                if (invalid_op || nan_a || nan_b || zero_a || zero_b || inf_a || inf_b) begin
-                    remainder <= '0;
-                    state <= DONE;
-                end else begin
-                    remainder <= {3'b0, a[30:23] != 0, a[22:0]};
-                    operand <= {1'b0, b[30:23] != 0, b[22:0]};
-                    state <= NORMALIZE;
-                end
+                exponent <= a.exponent;
+                divisor_exp <= b.exponent;
+                remainder <= special ? '0 : {5'b0, a.sig};
+                operand <= {1'b0, b.sig};
+                state <= special ? DONE : NORMALIZE;
             end
             NORMALIZE: begin
-                // Reuse the working registers for subnormal inputs.
-                if (!remainder[23]) begin
+                if (!remainder[52]) begin
                     remainder <= remainder << 1;
-                    exponent <= exponent - 10'sd1;
+                    exponent <= exponent - 13'sd1;
                 end
-                if (!sqrt_op && !operand[23]) begin
+                if (!sqrt_op && !operand[52]) begin
                     operand <= operand << 1;
-                    divisor_exp <= divisor_exp - 10'sd1;
+                    divisor_exp <= divisor_exp - 13'sd1;
                 end
-                if (remainder[23] && (sqrt_op || operand[23])) begin
-                    steps <= 25;
+                if (remainder[52] && (sqrt_op || operand[52])) begin
+                    steps <= dbl ? 54 : 25; // precision plus guard and round
                     state <= RUN;
                     if (sqrt_op) begin
-                        // An odd unbiased exponent doubles the radicand.
-                        operand <= exponent[0] ? {1'b0, remainder[23:0]} : {remainder[23:0], 1'b0};
-                        exponent <= (exponent + 10'sd127) >>> 1;
+                        operand <= exponent[0] ? {remainder[52:0], 1'b0} : {1'b0, remainder[52:0]};
+                        exponent <= exponent >>> 1;
                         remainder <= '0;
-                    end else if (remainder[23:0] < operand[23:0]) begin
-                        remainder <= remainder << 1;
-                        exponent <= exponent - divisor_exp + 10'sd126;
-                    end else exponent <= exponent - divisor_exp + 10'sd127;
+                    end else begin
+                        // Double the divisor to compensate for the first R << 1.
+                        operand <= operand << 1;
+                        if (remainder[52:0] < operand[52:0]) begin
+                            remainder <= remainder << 1;
+                            exponent <= exponent - divisor_exp - 13'sd1;
+                        end else exponent <= exponent - divisor_exp;
+                    end
                 end
             end
             RUN: begin
-                digits <= {digits[24:0], !difference[28]};
+                digits <= {digits[53:0], !next_rem[57]};
                 if (sqrt_op) operand <= operand << 2;
-                remainder <= sqrt_op ? residue : {residue[25:0], 1'b0};
+                remainder <= next_rem;
                 steps <= steps - 1'b1;
                 if (steps == 0) state <= DONE;
             end

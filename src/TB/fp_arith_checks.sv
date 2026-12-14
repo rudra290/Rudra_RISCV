@@ -4,13 +4,14 @@
 `timescale 1ns/1ns
 // Stream independent vectors through the standalone pipeline. Check numerical
 // results, metadata and the exact four-edge delay even across reset.
-module fp_arith_checks import cpu_pkg::*; (input bit clk, output bit done, output int count);
-    localparam fp_op_t OPS[9] = '{FP_ADD, FP_SUB, FP_MUL, FP_MADD, FP_MSUB, FP_NMSUB, FP_NMADD,
-                                  FP_TO_INT, FP_FROM_INT};
+module fp_arith_checks import cpu_pkg::*; #(parameter bit DOUBLE = 0) (input bit clk, output bit done, output int count);
+    localparam fp_op_t OPS[10] = '{FP_ADD, FP_SUB, FP_MUL, FP_MADD, FP_MSUB, FP_NMSUB, FP_NMADD,
+                                  FP_TO_INT, FP_FROM_INT, FP_CVT};
     logic [3:0] operation;
     logic reset, issue, ready, iterative_request, iterative_ready, sqrt_op;
     fp_op_t op;
-    logic [31:0] b, c;
+    logic dbl;
+    xword_t b, c;
     xword_t a, result;
     logic [2:0] rm;
     logic [4:0] flags;
@@ -19,7 +20,8 @@ module fp_arith_checks import cpu_pkg::*; (input bit clk, output bit done, outpu
     logic unused_busy, unused_dependency;
     int issued;
     assign op = iterative_request ? (sqrt_op ? FP_SQRT : FP_DIV) : OPS[operation];
-    fp_arith dut (.clk, .reset, .issue, .iterative_request, .iterative_ready, .op, .a, .b, .c, .rm,
+    assign dbl = op == FP_CVT ? b[0] : DOUBLE;
+    fp_arith dut (.clk, .reset, .issue, .iterative_request, .iterative_ready, .op, .dbl, .a, .b, .c, .rm,
                 .rd(issued[4:0]), .rs1('0), .rs2(b[4:0]), .rs3('0), .pc(64'(issued)),
                 .busy(unused_busy), .dependency(unused_dependency),
                 .done(ready), .result_rd(rd), .result_pc(pc), .result, .flags);
@@ -35,7 +37,7 @@ module fp_arith_checks import cpu_pkg::*; (input bit clk, output bit done, outpu
         issue = 0;
         iterative_request = 0;
         if (!$value$plusargs("vectors=%s", path) || !$value$plusargs("count=%d", total) || total <= 0)
-            $fatal(1, "Use uv run sim RV64F to supply the reference vectors");
+            $fatal(1, "Use uv run sim RV64F or RV64D to supply the reference vectors");
         file = $fopen(path, "r");
         if (file == 0) $fatal(1, "Cannot open %s", path);
         @(negedge clk);
@@ -59,6 +61,7 @@ module fp_arith_checks import cpu_pkg::*; (input bit clk, output bit done, outpu
             if (issue) begin
                 if ($fscanf(file, "%h %h %h %h %h %h %h", a, b, c, operation, rm, value, exceptions) != 7)
                     $fatal(1, "Truncated vector file at %0d", issued);
+                if (!(OPS[operation] == FP_CVT ? b[0] : DOUBLE) && OPS[operation] != FP_TO_INT) value = box_s(value[31:0]);
                 expected[issued % 4] = {OPS[operation] != FP_TO_INT, value, exceptions};
             end
             @(negedge clk);
@@ -74,9 +77,10 @@ module fp_arith_checks import cpu_pkg::*; (input bit clk, output bit done, outpu
         for (issued = 0; issued < total; issued++) begin
             if ($fscanf(file, "%h %h %h %h %h %h", a, b, sqrt_op, rm, value, exceptions) != 6)
                 $fatal(1, "Truncated iterative vector file at %0d", issued);
+            if (!DOUBLE) value = box_s(value[31:0]);
             iterative_request = 1;
-            // Capture, up to 23 subnormal shifts, setup, 26 result bits.
-            repeat (51) begin
+            // Capture, up to 23/52 subnormal shifts, setup, 26/55 result bits.
+            repeat (DOUBLE ? 109 : 51) begin
                 @(negedge clk);
                 if (ready) $fatal(1, "Unexpected result before issue");
                 if (iterative_ready) break;

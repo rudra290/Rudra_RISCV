@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 `timescale 1ns/1ns
-module rv64f_checks (input bit clk, output bit done);
+module rv64f_checks #(parameter bit DOUBLE = 0) (input bit clk, output bit done);
     localparam logic [63:0] NAN_BITS = 64'hffff_ffff_ff80_0123;
     // x31 reports from Output/rv64f_test.s, including UXL, SXL and SD.
     localparam logic [63:0] EXPECTED[22] = '{
@@ -26,17 +26,17 @@ module rv64f_checks (input bit clk, output bit done);
     };
     localparam logic [31:0] UNSUPPORTED[33] = '{
         32'h181051d3, 32'h181061d3, 32'h580152d3, 32'h580162d3, // reserved rounding
-        32'h1a1071d3, 32'h5a0172d3, 32'h581172d3, // FDIV.D, FSQRT.D, nonzero sqrt rs2
+        32'h1c1071d3, 32'h5c0172d3, 32'h581172d3, // unsupported formats, nonzero sqrt rs2
         32'hc0400fd3, 32'hd0430353, // reserved FCVT integer format
-        32'hc2000fd3, 32'hd2030353, // double precision
+        32'hc4000fd3, 32'hd4030353, // unsupported conversion format
         32'hc0005fd3, 32'hd0036353, // reserved FCVT rounding
         32'h2820a1d3, 32'ha020b1d3, 32'he0002fd3, // reserved funct3
-        32'h2a2081d3, 32'ha220a1d3, 32'he2001fd3, // FMIN.D, FEQ.D, FCLASS.D
+        32'h2c2081d3, 32'ha420a1d3, 32'he4001fd3, // unsupported comparison format
         32'h0020d1d3, 32'h0020e1d3, // reserved static rounding modes
         32'h1020d1d3, 32'h0020e1c3, // reserved rounding in FMUL.S and FMADD.S
-        32'h122081d3, // FMUL.D
-        32'h02000043, 32'h04000047, 32'h0600004b, 32'h0200004f, // unsupported R4 formats
-        32'h00003007, 32'h00003027, // FLD, FSD
+        32'h142081d3, // unsupported multiply format
+        32'h04000043, 32'h04000047, 32'h0600004b, 32'h0600004f, // unsupported R4 formats
+        32'h00004007, 32'h00004027, // unsupported load and store widths
         32'hf0140053, 32'he0101fd3, 32'h20103153 // bad rs2 on FMV/FCLASS, reserved sign op
     };
 
@@ -131,7 +131,7 @@ module rv64f_checks (input bit clk, output bit done);
                 traps++;
             end
             if (dut.rvcpu.dp.write_fpr) begin
-                if (traps != 1 || pc_w !== 24 || result !== 8192)
+                if (traps != 1 || pc_w !== 24 || result !== 64'hffff_ffff_0000_2000)
                     $fatal(1, "Incorrect FMV retry");
                 writes++;
             end
@@ -440,7 +440,7 @@ module rv64f_checks (input bit clk, output bit done);
                 traps++;
             end
             if (dut.rvcpu.dp.write_fpr && pc_w >= 40) begin
-                if (pc_w !== 40 + 4 * 64'(writes) || result !== 64'(VALUES[mixed ? writes%7 : 0]) ||
+                if (pc_w !== 40 + 4 * 64'(writes) || result !== cpu_pkg::box_s(VALUES[mixed ? writes%7 : 0]) ||
                     dut.rvcpu.dp.w.wb.rd !== 5'(2+writes%30))
                     $fatal(1, "Incorrect arithmetic write %0d at PC %h: %h", writes, pc_w, result);
                 if (writes != 0 && interrupt_after == 0 && cycle != last_cycle + 1)
@@ -453,7 +453,55 @@ module rv64f_checks (input bit clk, output bit done);
             $fatal(1, "Stream wrote %d results with %d traps", writes, traps);
     endtask
 
+    task automatic check_double;
+        localparam logic [63:0] THREE = 64'h4008_0000_0000_0000;
+        localparam logic [63:0] REPORTS[18] = '{
+            6, THREE, 1, 64'hffff_ffff_4040_0000, THREE, 64'h7ff8_0000_0000_0000, 0,
+            'h7f80_0001, 64'hffff_ffff_7f80_0001, 256, 64'hfff0_0000_0000_0042, 256,
+            64'h3ff0_0000_0000_0000, 16, 24, 64'h3ff0_0000_0000_0001, 'h61, THREE
+        };
+        localparam logic [63:0] ADDRESSES[4] = '{56, 72, 80, 280};
+        localparam logic [63:0] STORES[4] = '{64'h4000_0000_0000_0000, 'h7f80_0001, THREE, THREE};
+        int reports, stores;
+        reports = 0;
+        stores = 0;
+        check_trap(32'h02000053, 1); // FADD.D with FS Off
+        check_trap(32'h0042b007, 1); // FS Off precedes FLD alignment
+        check_trap(32'h0042b007, 0, 0, 4, 8196);
+        check_trap(32'h0002b227, 0, 0, 6, 8196);
+        check_trap(32'h42005053, 0); // reserved rounding on FCVT.D.S
+        check_trap(32'h42100053, 0); // invalid FCVT source
+        check_trap(32'h02007053, 0, 7);
+        reset = 1;
+        @(negedge clk);
+        $readmemh("Output/rv64d_test.hex", dut.instrmem.instr_ram);
+        reset = 0;
+        repeat (350) begin
+            @(negedge clk);
+            if (fault) $fatal(1, "Unexpected RV64D trap PC %h tval %h", fault_pc, tval);
+            if (store) begin
+                if (stores >= $size(STORES) || address !== ADDRESSES[stores] || data !== STORES[stores])
+                    $fatal(1, "Unexpected store %h at %h", data, address);
+                stores++;
+            end
+            if (dut.rvcpu.dp.write_gpr && dut.rvcpu.dp.w.wb.rd == 31) begin
+                if (reports >= $size(REPORTS) || result !== REPORTS[reports])
+                    $fatal(1, "RV64D PC %h got %h expected %h", pc_w, result, REPORTS[reports]);
+                reports++;
+            end
+        end
+        if (reports != $size(REPORTS) || stores != $size(STORES))
+            $fatal(1, "RV64D reports=%d stores=%d", reports, stores);
+    endtask
+
     initial begin
+        if (DOUBLE) check_double();
+        else check_single();
+        reset = 1;
+        done = 1;
+    end
+
+    task automatic check_single;
         foreach (FP_ACCESS[i]) check_trap(FP_ACCESS[i], 1);
         foreach (UNSUPPORTED[i]) check_trap(UNSUPPORTED[i], 0);
         // Disabled FP access must trap as illegal before checking alignment.
@@ -484,7 +532,5 @@ module rv64f_checks (input bit clk, output bit done);
         check_arithmetic(1);
         check_stream(0, 0);
         for (int i = 0; i <= 4; i++) check_stream(i, 1);
-        reset = 1;
-        done = 1;
-    end
+    endtask
 endmodule

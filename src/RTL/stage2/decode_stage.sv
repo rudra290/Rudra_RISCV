@@ -18,7 +18,7 @@ module decode_stage import cpu_pkg::*; (
     logic unused_ready;
     xword_t rd1, rd2, imm, unused_rd3;
     reg_id_t rs1, rs2, rs3;
-    logic [31:0] fp_a, fp_b, fp_c;
+    xword_t fp_a, fp_b, fp_c;
     logic word_op, csr_access, fp_rs1, fp_rs2, fp_rs3, arithmetic;
 
     // Flush takes priority when a redirect coincides with a decode stall.
@@ -36,16 +36,16 @@ module decode_stage import cpu_pkg::*; (
     assign fp_rs1 = ctrl.fp_op inside {FP_TO_X, FP_SIGN, FP_MINMAX, FP_COMPARE, FP_CLASS} ||
                     (arithmetic && ctrl.fp_op != FP_FROM_INT);
     assign fp_rs2 = ctrl.fp_op inside {FP_STORE, FP_SIGN, FP_MINMAX, FP_COMPARE} ||
-                    (arithmetic && !(ctrl.fp_op inside {FP_TO_INT, FP_FROM_INT, FP_SQRT}));
+                    (arithmetic && !(ctrl.fp_op inside {FP_TO_INT, FP_FROM_INT, FP_SQRT, FP_CVT}));
     assign rs1 = csr_access && decoded.r.funct3[2] ? 5'd0 : decoded.r.rs1;
     assign rs2 = csr_access || (ctrl.fp_op != FP_NONE && !fp_rs2) ? 5'd0 : decoded.r.rs2;
     reg_file rf (.clk, .wr_en(RegWriteW && !RdW.fp), .word_read(word_op),
                  .rd_addr1(rs1), .rd_addr2(rs2), .rd_addr3('0), .rd_data3(unused_rd3),
                  .wr_addr(RdW.index), .wr_data(Result), .rd_data1(rd1), .rd_data2(rd2));
-    reg_file #(.DATA_WIDTH(32), .HARDWIRE_ZERO(0)) frf (
+    reg_file #(.HARDWIRE_ZERO(0)) frf (
         .clk, .wr_en(RegWriteW && RdW.fp), .word_read(1'b0), .rd_addr1(rs1), .rd_addr2(rs2),
         .rd_addr3(rs3), .rd_data3(fp_c),
-        .wr_addr(RdW.index), .wr_data(Result[31:0]), .rd_data1(fp_a), .rd_data2(fp_b));
+        .wr_addr(RdW.index), .wr_data(Result), .rd_data1(fp_a), .rd_data2(fp_b));
     imm_extend ext (.instr(decoded.raw[31:7]), .immsrc(ctrl.imm_src), .immext(imm));
 
     assign execute_data = '{csr_op: ctrl.csr_op, muldiv: ctrl.muldiv, raw_instr: decoded.raw,
@@ -60,8 +60,8 @@ module decode_stage import cpu_pkg::*; (
                             rs1: {fp_rs1, rs1}, rs2: {fp_rs2, rs2},
                             rs3: {fp_rs3, rs3}, c: fp_c,
                             rd: decoded.r.rd, funct3: decoded.r.funct3,
-                            a: fp_rs1 ? xword_t'(fp_a) : rd1,
-                            b: fp_rs2 ? xword_t'(fp_b) : rd2,
+                            a: fp_rs1 ? fp_a : rd1,
+                            b: fp_rs2 ? fp_b : rd2,
                             imm: imm, pc: d.pc, pc4: d.pc4,
                             upper_imm: XLEN'($signed({decoded.raw[31:12], 12'b0}))};
 endmodule

@@ -27,5 +27,6 @@ module memory_stage import cpu_pkg::*; (
     assign mem_forward = m.wb.result_src[1] ?
         (m.wb.result_src[0] ? m.wb.upper_result : m.wb.pc4) : m.wb.alu;
 
-    assign writeback_data = '{wb: m.wb, load_data: ReadData};
+    assign writeback_data = '{wb: m.wb, load_data:
+        (m.wb.fp_write && m.funct3 == 2) ? box_s(ReadData[31:0]) : ReadData};
 endmodule

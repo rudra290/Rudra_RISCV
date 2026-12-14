@@ -53,43 +53,44 @@ module main_decoder import cpu_pkg::*; (
             JALR: ctrl = '{reg_write: 1, alu_src: 1, result_src: 2'd2, jalr: 1, csr_op: CSR_NONE, fp_op: FP_NONE, default: '0};
             JAL:  ctrl = '{reg_write: 1, imm_src: 2'd3, result_src: 2'd2, jump: 1, csr_op: CSR_NONE, fp_op: FP_NONE, default: '0};
             LOAD_FP, STORE_FP, OP_FP, MADD, MSUB, NMSUB, NMADD: begin
-                // Recognize the whole opcode space even in integer-only builds.
+                // Both S and D use the same operation and register tags.
                 ctrl.fp_op = FP_UNSUPPORTED;
-                if (op == LOAD_FP && funct3 == 3'b010) begin
+                if (op == LOAD_FP && funct3 inside {3'd2, 3'd3}) begin
                     ctrl.fp_op = FP_LOAD;
                     ctrl.alu_src = 1;
                     ctrl.result_src = 2'd1;
-                end else if (op == STORE_FP && funct3 == 3'b010) begin
+                end else if (op == STORE_FP && funct3 inside {3'd2, 3'd3}) begin
                     ctrl.fp_op = FP_STORE;
                     ctrl.mem_write = 1;
                     ctrl.alu_src = 1;
                     ctrl.imm_src = 2'd1;
-                end else if (op == OP_FP) begin
-                    case (funct7)
-                        7'h00: ctrl.fp_op = FP_ADD;
-                        7'h04: ctrl.fp_op = FP_SUB;
-                        7'h08: ctrl.fp_op = FP_MUL;
-                        7'h0c: ctrl.fp_op = FP_DIV;
-                        7'h2c: if (rs2 == 0) ctrl.fp_op = FP_SQRT;
-                        7'h10: if (funct3 <= 2) ctrl.fp_op = FP_SIGN;
-                        7'h14: if (funct3 <= 1) ctrl.fp_op = FP_MINMAX;
-                        7'h50: if (funct3 <= 2) begin
+                end else if (op == OP_FP && !funct7[1]) begin
+                    case (funct7[6:2])
+                        5'h00: ctrl.fp_op = FP_ADD;
+                        5'h01: ctrl.fp_op = FP_SUB;
+                        5'h02: ctrl.fp_op = FP_MUL;
+                        5'h03: ctrl.fp_op = FP_DIV;
+                        5'h0b: if (rs2 == 0) ctrl.fp_op = FP_SQRT;
+                        5'h04: if (funct3 <= 2) ctrl.fp_op = FP_SIGN;
+                        5'h05: if (funct3 <= 1) ctrl.fp_op = FP_MINMAX;
+                        5'h08: if (rs2 == {4'b0, !funct7[0]}) ctrl.fp_op = FP_CVT;
+                        5'h14: if (funct3 <= 2) begin
                             ctrl.fp_op = FP_COMPARE;
                             ctrl.reg_write = 1;
                         end
-                        7'h60: if (rs2 <= 3) begin
+                        5'h18: if (rs2 <= 3) begin
                             ctrl.fp_op = FP_TO_INT;
                             ctrl.reg_write = 1;
                         end
-                        7'h68: if (rs2 <= 3) ctrl.fp_op = FP_FROM_INT;
-                        7'h70: if (rs2 == 0 && funct3 <= 1) begin
+                        5'h1a: if (rs2 <= 3) ctrl.fp_op = FP_FROM_INT;
+                        5'h1c: if (rs2 == 0 && funct3 <= 1) begin
                             ctrl.fp_op = funct3 == 0 ? FP_TO_X : FP_CLASS;
                             ctrl.reg_write = 1;
                         end
-                        7'h78: if (rs2 == 0 && funct3 == 0) ctrl.fp_op = FP_FROM_X;
+                        5'h1e: if (rs2 == 0 && funct3 == 0) ctrl.fp_op = FP_FROM_X;
                         default: ;
                     endcase
-                end else if (funct7[1:0] == 2'b00) begin
+                end else if (!funct7[1]) begin
                     // R4 encodes the format in bits 26:25 and rs3 in bits 31:27.
                     case (op)
                         MADD:  ctrl.fp_op = FP_MADD;

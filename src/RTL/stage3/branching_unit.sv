@@ -46,8 +46,8 @@ module branching_unit import cpu_pkg::*; (
                 trap_value = '0;
             end else if (illegal_instr || raw_instr[1:0] != 2'b11) begin
                 mode_action = MODE_TRAP;
-            end else if ((fp_op inside {FP_LOAD, FP_STORE}) && data_addr[1:0] != 0) begin
-                // The word RAM cannot service a transfer spanning two words.
+            end else if ((fp_op inside {FP_LOAD, FP_STORE}) &&
+                         (|data_addr[1:0] || (funct3 == 3 && data_addr[2]))) begin
                 mode_action = MODE_TRAP;
                 cause = fp_op == FP_LOAD ? 64'd4 : 64'd6;
                 trap_value = data_addr;
