@@ -41,6 +41,8 @@ module tb_verify import cpu_pkg::*; #(
     tl_pkg::a_t request;
     int reference_fd, trace_fd, cycles, retired, traps, events, expected_count;
     int max_cycles, watchdog, last_progress;
+    int last_retire, longest_gap, fetch_wait, data_wait, load_use, muldiv_wait, fp_wait;
+    int branches, mispredicts, redirects, forward_mem, forward_wb;
     bit stopped;
     bit fp_load_w;
     xword_t last_pc;
@@ -90,7 +92,11 @@ module tb_verify import cpu_pkg::*; #(
     task automatic stop_run(input string reason);
         if (stopped) return;
         stopped = 1;
-        $display("RESULT %s cycle=%0d retired=%0d traps=%0d events=%0d last_pc=%h fetch_pending=%b data_pending=%b",
+        $display("METRICS fetch_wait=%0d data_wait=%0d load_use=%0d muldiv_wait=%0d fp_wait=%0d longest_gap=%0d",
+                 fetch_wait, data_wait, load_use, muldiv_wait, fp_wait, longest_gap);
+        $display("METRICS branches=%0d mispredicts=%0d redirects=%0d forward_mem=%0d forward_wb=%0d",
+                 branches, mispredicts, redirects, forward_mem, forward_wb);
+        $display("RESULT %s cycles=%0d retired=%0d traps=%0d events=%0d last_pc=%h fetch_pending=%b data_pending=%b",
                  reason, cycles, retired, traps, events, last_pc,
                  `DP.fetch.reader.pending, `DP.memory.lsu.pending);
         $fclose(trace_fd);
@@ -109,12 +115,35 @@ module tb_verify import cpu_pkg::*; #(
             last_pc = observed.pc;
             last_progress = cycles;
             if (observed.trap != 0) traps++;
-            else retired++;
+            else begin
+                retired++;
+                last_retire = cycles;
+            end
             if (events == expected_count) begin
                 if (observed.address == RAM_BASE && observed.wmask == '1 && observed.data == 1)
                     stop_run("PASS");
                 else stop_run("MISSING_EXIT");
             end
+        end
+    endtask
+
+    // Independent event counters can overlap. Count bypass use only when E
+    // accepts the consumer, even if it held its operands for several cycles.
+    task automatic count_cycles;
+        cycles++;
+        if (!`DP.validW && cycles - last_retire > longest_gap)
+            longest_gap = cycles - last_retire;
+        if (!`DP.fetch_valid && !`DP.StallF && !`DP.redirect) fetch_wait++;
+        if (`DP.memory.access && !`DP.memory.complete) data_wait++;
+        if (`DP.hu.lwStall && `DP.validD && `EX.acceptE && !`DP.redirect) load_use++;
+        if (`DP.muldiv_wait) muldiv_wait++;
+        if (`DP.fp_wait) fp_wait++;
+        if (`DP.bpu_update.valid && `DP.bpu_update.is_ctrl) branches++;
+        if (`EX.bu.mispredict) mispredicts++;
+        if (`DP.redirect) redirects++;
+        if (`EX.acceptE && !`EX.fault_now) begin
+            if (`DP.ForwardAE == 2 || `DP.ForwardBE == 2 || `DP.ForwardCE == 2) forward_mem++;
+            if (`DP.ForwardAE == 1 || `DP.ForwardBE == 1 || `DP.ForwardCE == 1) forward_wb++;
         end
     endtask
 
@@ -171,7 +200,7 @@ module tb_verify import cpu_pkg::*; #(
     endtask
 
     always @(posedge clk) if (!reset) begin
-        cycles++;
+        count_cycles();
         if (`DP.validW) begin
             wb.pc = PCW;
             if (fp_load_w) wb.fs = 4'(`BANK.status[14:13]);

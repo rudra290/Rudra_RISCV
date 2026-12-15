@@ -60,6 +60,8 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument("--i-latency", type=int, choices=range(0, 65), default=1, metavar="0..64")
     check.add_argument("--d-latency", type=int, choices=range(0, 65), default=1, metavar="0..64")
     check.add_argument("--wave", action="store_true", help="Capture a VCD for each test")
+    check.add_argument("--seed", type=positive, default=1, help="Verilator random seed")
+    check.add_argument("--coverage", action="store_true", help="Collect and merge Verilator coverage")
     check.set_defaults(handler=verify.main)
     synthesis = commands.add_parser("synth", help="Report mapped Sky130A standard-cell counts and area.")
     synthesis.set_defaults(handler=lambda args: synth.main())
