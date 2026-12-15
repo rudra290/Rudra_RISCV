@@ -6,7 +6,14 @@ from pathlib import Path
 import re
 import sys
 
-from script import sim, synth
+from script import sim, synth, verify
+
+
+def positive(value: str) -> int:
+    number = int(value)
+    if not 1 <= number <= 2**31 - 1:
+        raise argparse.ArgumentTypeError("expected a positive 32-bit integer")
+    return number
 
 
 def parse_isa(value: str) -> list[str]:
@@ -41,6 +48,19 @@ def main(argv: list[str] | None = None) -> int:
              f"Available testbenches: {', '.join(sim.TESTBENCHES | sim.UTILITY_BENCHES)}.",
     )
     simulate.set_defaults(handler=lambda args: sim.main(args.isa))
+    check = commands.add_parser("verify", help="Compare assembly programs against Spike.")
+    selection = check.add_mutually_exclusive_group()
+    selection.add_argument("--suite", choices=verify.SUITES, default="smoke")
+    selection.add_argument("--source", type=Path, help="Bare-metal assembly exporting _start")
+    check.add_argument("--output", type=Path, default=sim.ROOT / "Output/verify")
+    check.add_argument("--max-cycles", type=positive, default=1_000_000)
+    check.add_argument("--max-instructions", type=positive, default=100_000)
+    check.add_argument("--watchdog", type=positive, default=256, help="Maximum cycles without progress")
+    check.add_argument("--timeout", type=positive, default=60, help="Seconds per simulator process")
+    check.add_argument("--i-latency", type=int, choices=range(0, 65), default=1, metavar="0..64")
+    check.add_argument("--d-latency", type=int, choices=range(0, 65), default=1, metavar="0..64")
+    check.add_argument("--wave", action="store_true", help="Capture a VCD for each test")
+    check.set_defaults(handler=verify.main)
     synthesis = commands.add_parser("synth", help="Report mapped Sky130A standard-cell counts and area.")
     synthesis.set_defaults(handler=lambda args: synth.main())
 
