@@ -33,7 +33,7 @@ module tb_verify import cpu_pkg::*; #(
         logic [11:0] csr;
         xword_t csr_value;
         logic [7:0] fcsr;
-        logic [3:0] trap;
+        logic [3:0] fs, trap;
         xword_t cause, tval;
     } trace_t;
     trace_t mem, wb, trapped, fp_queue[$];
@@ -42,6 +42,7 @@ module tb_verify import cpu_pkg::*; #(
     int reference_fd, trace_fd, cycles, retired, traps, events, expected_count;
     int max_cycles, watchdog, last_progress;
     bit stopped;
+    bit fp_load_w;
     xword_t last_pc;
 
     initial begin
@@ -66,7 +67,6 @@ module tb_verify import cpu_pkg::*; #(
     function automatic xword_t csr_after(input logic [11:0] addr);
         case (addr)
             CSR_MSTATUS: return `BANK.status | `BANK.UXL64 | `BANK.SXL64 | `BANK.dirty_summary;
-            CSR_SSTATUS: return (`BANK.status & `BANK.SSTATUS_MASK) | `BANK.UXL64 | `BANK.dirty_summary;
             CSR_MTVEC: return `BANK.mtvec;
             CSR_STVEC: return `BANK.stvec;
             CSR_MEPC: return `BANK.mepc;
@@ -125,6 +125,8 @@ module tb_verify import cpu_pkg::*; #(
         if (`DP.validM) begin
             wb = mem;
             wb.fcsr = `BANK.fcsr;
+            wb.fs = 4'(`BANK.status[14:13]);
+            fp_load_w = `DP.fp_load_commit;
             wb.csr_value = csr_after(mem.csr);
             if (`DP.memory.access) begin
                 wb.address = request.address;
@@ -148,7 +150,9 @@ module tb_verify import cpu_pkg::*; #(
         issued.next_pc = `DP.branch_target;
         if (`EX.csr_access && `EX.write_intent && raw_e[31:20] > 3)
             issued.csr = raw_e[31:20];
-        if (`EX.mode_action inside {MODE_MRET, MODE_SRET}) issued.csr = CSR_MSTATUS;
+        // Spike logs the backing machine CSR for supervisor status writes.
+        if (issued.csr == CSR_SSTATUS || `EX.mode_action inside {MODE_MRET, MODE_SRET})
+            issued.csr = CSR_MSTATUS;
         if (`EX.fp_done) begin
             assert (fp_queue.size() > 0);
             mem = fp_queue.pop_front();
@@ -170,6 +174,7 @@ module tb_verify import cpu_pkg::*; #(
         cycles++;
         if (`DP.validW) begin
             wb.pc = PCW;
+            if (fp_load_w) wb.fs = 4'(`BANK.status[14:13]);
             if (`DP.write_fpr || (`DP.write_gpr && `DP.RdW.index != 0)) begin
                 wb.rd = 8'(`DP.RdW);
                 wb.value = Result;
@@ -182,6 +187,7 @@ module tb_verify import cpu_pkg::*; #(
             trapped.cause = fault_cause;
             trapped.tval = fault_tval;
             trapped.fcsr = `BANK.fcsr;
+            trapped.fs = 4'(`BANK.status[14:13]);
             check_event(trapped);
         end
         capture_memory();

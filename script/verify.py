@@ -11,7 +11,17 @@ from script import program, reference
 from script.sim import ROOT
 from script.tools import REFERENCE_TOOLS, SIMULATION_TOOLS, missing_tools
 
-SUITES = {"smoke": ["smoke"]}
+SUITES = {
+    "smoke": ["smoke"],
+    "rv64i": ["integer"],
+    "rv64m": ["muldiv"],
+    "rv64c": ["compressed"],
+    "rv64f": ["single", "rounding", "compare", "convert", "divsqrt", "fp_state"],
+    "rv64d": ["double"],
+    "zicsr": ["csr"],
+    "modes": ["modes", "traps"],
+}
+SUITES["all"] = [name for suite in SUITES.values() for name in suite]
 
 
 def build_simulator(build: Path, args: Namespace) -> Path:

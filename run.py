@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     simulate.set_defaults(handler=lambda args: sim.main(args.isa))
     check = commands.add_parser("verify", help="Compare assembly programs against Spike.")
     selection = check.add_mutually_exclusive_group()
-    selection.add_argument("--suite", choices=verify.SUITES, default="smoke")
+    selection.add_argument("--suite", choices=verify.SUITES, type=str.lower, default="all")
     selection.add_argument("--source", type=Path, help="Bare-metal assembly exporting _start")
     check.add_argument("--output", type=Path, default=sim.ROOT / "Output/verify")
     check.add_argument("--max-cycles", type=positive, default=1_000_000)

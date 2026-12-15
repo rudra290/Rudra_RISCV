@@ -11,7 +11,7 @@ from script.program import BOOT, RAM
 # Order and widths match trace_t in tb_verify.sv. Hex digits are the wire units.
 WIDTHS = dict(pc=16, insn=8, mode=1, next_pc=16, next_mode=1, rd=2, value=16,
               address=16, rmask=2, wmask=2, data=16, csr=3, csr_value=16,
-              fcsr=2, trap=1, cause=16, tval=16)
+              fcsr=2, fs=1, trap=1, cause=16, tval=16)
 CAUSES = {"instruction_address_misaligned": 0, "instruction_access_fault": 1,
           "illegal_instruction": 2, "breakpoint": 3, "load_address_misaligned": 4,
           "load_access_fault": 5, "store_address_misaligned": 6, "store_access_fault": 7,
@@ -73,6 +73,7 @@ def events(directory: Path):
 
     memory = {0: image("program") + image("boot"), RAM: image("data")}
     fcsr = 0
+    fs = 0
     assembly = ""
     mode = 3
     pending_trap = None
@@ -87,7 +88,7 @@ def events(directory: Path):
                 if pending_trap or name not in CAUSES or not assembly or int(pc, 16) != int(epc, 16):
                     raise ValueError(f"unsupported Spike trap {line}")
                 pending_trap = Event(dict(pc=int(epc, 16), insn=int(insn, 16), mode=mode,
-                                          trap=1, cause=CAUSES[name], fcsr=fcsr), assembly)
+                                          trap=1, cause=CAUSES[name], fcsr=fcsr, fs=fs), assembly)
                 assembly = ""
                 continue
             if pending_trap and (match := re.search(r":\s+tval 0x(\w+)$", line)):
@@ -123,16 +124,21 @@ def events(directory: Path):
                         fcsr = (fcsr & 31) | (value << 5)
                     elif csr == 3:
                         fcsr = value
-                    # Spike can also log trigger control on xRET and implicit
-                    # mstatus.FS dirtiness on FP operations. Compare explicit
-                    # status writes and returns, and track fcsr independently.
-                    elif csr != 0x7a5 and (csr != 0x300 or fields["insn"] & 127 == 0x73):
+                    elif csr == 0x300:
+                        fs = (value >> 13) & 3
+                        # Spike logs implicit FS changes as mstatus writes.
+                        # Explicit status writes and xRET also check every other bit.
+                        opcode = fields["insn"]
+                        if opcode & 127 == 0x73 and opcode >> 20 in (0x100, 0x300, 0x102, 0x302):
+                            fields.update(csr=csr, csr_value=value)
+                    elif csr != 0x7a5:  # Spike's trigger control side effect on xRET
                         if "csr" in fields:
                             raise ValueError(f"multiple CSR effects {line}")
                         fields.update(csr=csr, csr_value=value)
                 elif key != "x0":
                     fields.update(rd=int(key[1:]) + (32 if key[0] == "f" else 0), value=value)
             fields["fcsr"] = fcsr
+            fields["fs"] = fs
             yield Event(fields, assembly)
             assembly = ""
 
