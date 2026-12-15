@@ -23,7 +23,7 @@ def metadata(args) -> dict:
     if args.source:
         command.extend(["--source", str(args.source.resolve())])
     else:
-        command.extend(["--suite", args.suite])
+        command.extend(["--suite", *args.suite])
     settings = {key: getattr(args, key) for key in
                 ("seed", "i_latency", "d_latency", "watchdog", "max_cycles",
                  "max_instructions", "timeout", "coverage", "wave")}

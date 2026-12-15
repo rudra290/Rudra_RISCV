@@ -123,9 +123,8 @@ def main(args: Namespace) -> int:
     if missing:
         print("Missing tools: " + ", ".join(missing), file=sys.stderr)
         return 127
-    sources = [args.source] if args.source else [
-        program.ASM / f"{name}.s" for name in SUITES[args.suite]
-    ]
+    selected = dict.fromkeys(name for suite in args.suite for name in SUITES[suite])
+    sources = [args.source] if args.source else [program.ASM / f"{name}.s" for name in selected]
     try:
         args.output.mkdir(parents=True, exist_ok=True)
         run = Path(tempfile.mkdtemp(prefix="run-", dir=args.output.resolve()))

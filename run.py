@@ -35,6 +35,21 @@ def parse_isa(value: str) -> list[str]:
     return list(dict.fromkeys(extensions))
 
 
+def run_sim(args: argparse.Namespace, checker: argparse.ArgumentParser) -> int:
+    suites = []
+    for extension in args.isa:
+        name = ("rv64" + extension if len(extension) == 1 else extension).lower()
+        if name in verify.SUITES:
+            suites.append(name)
+    if suites and not args.rtl_only:
+        options = checker.parse_args(["--suite", *suites, "--output", str(args.output)])
+        status = verify.main(options)
+        if status:
+            (sim.ROOT / "results.txt").write_text(f"FAIL Spike verification for {' '.join(suites)}\n")
+            return status
+    return sim.main(args.isa)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="uv run", description="Rudra RISC-V project commands"
@@ -47,12 +62,15 @@ def main(argv: list[str] | None = None) -> int:
         help="for example RV64I, RV64M, RV64F, RV64D, RV64IM, RV64IMAC_Zicsr, FIFO, MODES, BPU, or TILELINK (default: %(default)s). "
              f"Available testbenches: {', '.join(sim.TESTBENCHES | sim.UTILITY_BENCHES)}.",
     )
-    simulate.set_defaults(handler=lambda args: sim.main(args.isa))
+    simulate.add_argument("--rtl-only", action="store_true", help="Run only the standalone RTL benches")
     check = commands.add_parser("verify", help="Compare assembly programs against Spike.")
+    simulate.set_defaults(handler=lambda args: run_sim(args, check))
     selection = check.add_mutually_exclusive_group()
-    selection.add_argument("--suite", choices=verify.SUITES, type=str.lower, default="all")
+    selection.add_argument("--suite", nargs="+", choices=verify.SUITES, type=str.lower, default=["all"])
     selection.add_argument("--source", type=Path, help="Bare-metal assembly exporting _start")
-    check.add_argument("--output", type=Path, default=sim.ROOT / "Output/verify")
+    for command in (check, simulate):
+        command.add_argument("--output", type=Path, default=sim.ROOT / "Output/verify",
+                             help="Parent directory for Spike verification runs")
     check.add_argument("--max-cycles", type=positive, default=1_000_000)
     check.add_argument("--max-instructions", type=positive, default=100_000)
     check.add_argument("--watchdog", type=positive, default=256, help="Maximum cycles without progress")
