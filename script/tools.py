@@ -7,6 +7,8 @@ import shutil
 
 
 SIMULATION_TOOLS = ("verilator", "make", "c++")
+CROSS = "riscv64-unknown-elf-"
+REFERENCE_TOOLS = ("spike", CROSS + "as", CROSS + "ld", CROSS + "objdump")
 
 
 def missing_tools(tools: tuple[str, ...]) -> list[str]:

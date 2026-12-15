@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 from script.synth import LIBERTY
-from script.tools import SIMULATION_TOOLS, find_yosys, missing_tools
+from script.tools import REFERENCE_TOOLS, SIMULATION_TOOLS, find_yosys, missing_tools
 
 
 ROOT = Path(__file__).resolve().parent
@@ -116,6 +116,10 @@ def main() -> int:
 
     if not check_verilator():
         return 1
+
+    missing = missing_tools(REFERENCE_TOOLS)
+    if missing:
+        print(f"For Spike verification, add these tools to PATH: {', '.join(missing)}")
 
     if find_yosys() is None:
         print("For 'uv run synth', install Yosys with slang support (included in OSS CAD Suite).")
