@@ -83,7 +83,109 @@ Use `uv run sim RV64FD` for both precisions. See [floating-point instructions, p
 
 ## Compilation & Linting
 
-### Boot and test entry
+### Assembly verification against Spike
+
+Run these commands from the repository root. Install Verilator 5, GNU Make, a
+C++20 compiler, Spike and GNU `riscv64-unknown-elf-` binutils on `PATH`.
+The reference runner uses Spike's `-l --log-commits`, `--instructions`,
+`--disable-dtb`, `--no-dm` and `--wfi-as-nop` options. The tested build is
+Spike 1.1.1-dev.
+
+```bash
+python3 setup.py
+uv run verify --suite smoke
+uv run verify
+uv run verify --suite rv64i rv64m --i-latency 2 --d-latency 5
+uv run verify --source tests/asm/compressed.s --wave
+uv run verify --coverage
+uv run python -B -m unittest discover -s tests -v
+```
+
+`uv run verify` runs all 14 assembly programs. Select one or more suites with
+`--suite smoke rv64i rv64m rv64c rv64f rv64d zicsr modes`. Each invocation
+builds one RTL simulator and runs each program in a fresh process.
+`uv run sim RV64IM` checks the corresponding assembly suites first, then
+runs the dedicated I and M benches. `MODES` also runs both checks.
+Use `uv run sim RV64IM --rtl-only` for the existing RTL benches alone.
+FIFO, BPU and TILELINK run independently.
+
+#### Writing a program
+
+Create a GNU assembly file with a global `_start`. Initialize every register
+you read. The shared [runtime](tests/asm/runtime.s) sets the stack pointer
+and provides the exit labels. For example, save the following as `add.s`
+and run `uv run verify --source add.s`.
+
+```asm
+    .text
+    .globl _start
+_start:
+    li t0, 40
+    addi t0, t0, 2
+    li t1, 42
+    bne t0, t1, test_fail
+    j test_pass
+```
+
+The [linker](tests/asm/link.ld) selects the unified TileLink map. Code and
+read-only constants share 2 KiB starting at zero with the exit routine.
+The separate 16-byte boot segment starts at `0x800` in M mode. RAM spans
+`0x10000000–0x100000ff`. Reserve its first 16 bytes for `tohost` and
+`fromhost`. Data and BSS grow upward from `0x10000010` and the stack grows
+downward from `0x10000100`. Leave enough space for the stack.
+
+[The builder](script/program.py) links once with relaxation disabled, runs
+the ELF on Spike, and packs its three load segments into little-endian
+32-bit HEX words for the RTL memories. It zero-fills BSS and unused space.
+Use `.option norvc` when fixed instruction lengths matter. The reference
+profile is one hart, `rv64imfdc_zicsr`, M/S/U, Bare addressing, zero PMP
+regions and immediate-resume WFI. The suite selector chooses programs.
+Every suite uses this same ISA configuration.
+
+#### Reading a run
+
+Each run has a unique directory under `Output/verify/`. Set `--output` to
+choose another parent. [The checker](src/TB/tb_verify.sv) compares one
+packed architectural event at a time against [normalized Spike records](script/reference.py).
+It compares original instruction bits, current and next PC and privilege,
+GPR or FPR effects including NaN boxing, memory address, active byte masks
+and data, explicit supported CSR writes, FS, fcsr, and synchronous trap
+cause, EPC and trap value. It reconstructs load bytes from the initial
+image and Spike stores. An older retirement precedes a simultaneous trap.
+Only a matching committed 64-bit store of 1 to `tohost` passes.
+
+- The terminal reports RTL cycles from reset release through the exit store,
+  matched retirements, traps, IPC and CPI. Trap events do not retire.
+- `results.json` includes the replay command, seed, versions, ELF SHA-256,
+  longest gap without retirement, fetch and data waits, load-use stalls,
+  multiply/divide and FP waits, forwarding, control transfers, prediction
+  misses and redirects. Counts can overlap. Functional bins record observed
+  Spike mnemonics, instruction lengths, privilege, trap causes and lane masks.
+- `junit.xml` reports the executed tests for CI. `--coverage` adds per-test
+  Verilator data, merged line, branch and toggle counters in `merged.dat`
+  and LCOV output in `coverage.info` with paths relative to `src/RTL`.
+- Each program directory contains `test.elf`, `test.dis`, memory images,
+  `spike.log`, `instructions.txt`, `expected.hex`, `rtl.log` and
+  `simulation.log`. `--wave` adds `waveform.vcd`. Each RTL row starts
+  with the decimal cycle followed by the packed event. Decode either packed
+  trace with `script.reference.unpack`.
+
+The first difference stops the suite with a nonzero exit status and reports
+the event, cycle, PC, instruction and differing fields with XOR values.
+`--watchdog 256` limits cycles without a matched event. `--max-cycles 1000000`
+bounds retiring loops. `--max-instructions 100000` bounds the Spike reference
+and `--timeout 60` limits each simulator process in seconds. An exhausted
+trace without a pass marker fails. Increase the watchdog for long-latency
+experiments. Use `--seed` for the Verilator seed.
+
+Spike maps whole 4 KiB pages and implements additional CSRs. Keep ROM
+protection, unmapped accesses, externally injected interrupts, reset/retry,
+and Rudra-specific WARL behavior in the dedicated benches. Spike can mark
+FS Dirty on exact conversions and quiet comparisons. The differential
+cases enter those operations Dirty and the RTL benches check precise Clean
+tracking. Verilator timing metrics come from the testbench clock.
+
+### Standalone RTL boot and test entry
 
 In the default configuration, `pl_riscv_cpu` starts in M-mode at `0x800`. The two instructions in
 [`Output/boot.s`](Output/boot.s) set `sp` to `0x100` (one byte past the end of
@@ -99,7 +201,7 @@ Run `uv run sim RV64I` to check the boot instructions and handoff before the
 integer test. The RV64M, RV64C, RV64F, RV64D, Zicsr and MODES processor tests also run
 the boot code before their programs.
 
-### Assembly test image
+### Standalone RTL test images
 
 [`Output/rv64m_test.s`](Output/rv64m_test.s) exercises the 13 RV64M instructions using an RV64I operand setup. Simulation uses the checked-in hex image. To regenerate it with GNU RISC-V binutils from the repository root:
 
@@ -134,7 +236,7 @@ Setup syncs the Python environment from `uv.lock`, including Volare. If the Sky1
 
 Setup uses `apt-get` or `dnf` to install missing simulation tools when available. On other systems, provide Verilator 5 or later, GNU Make, and a C++ compiler with C++20 coroutine support on `PATH` before running setup. Use a distribution package or the [Verilator installation guide](https://verilator.org/guide/latest/install.html) if your package manager provides an older version.
 
-Pass an ISA selector to `uv run sim`. RV64I, RV64M, RV64C, RV64F, RV64D and Zicsr have runnable ISA benches. `FIFO`, `MODES`, `BPU` and `TILELINK` run standalone utility benches.
+Pass an ISA selector to `uv run sim`. The following table lists the dedicated benches that run after any selected Spike suites pass.
 
 | Command | Testbenches |
 | --- | --- |

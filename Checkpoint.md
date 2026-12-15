@@ -87,17 +87,18 @@ Project roadmap and milestone tracker for **Rudra_RISCV** (a 5-stage pipelined 6
   - Added a parameterized fetch-stage `branch_predictor` (`ENABLE_BPU = 1`, 16-entry `PC[k:1]`-indexed BTB + 64-entry 2-bit saturating BHT) carrying prediction metadata through `fetch_t`/`execute_t` and unifying `JALR` recovery with branch misprediction and trap priority in `branching_unit`.
   - Verified standalone predictor transitions, RV64C halfword indexing, dynamic `JALR` target recovery, loop cycle speedup vs. `ENABLE_BPU=0`, and trap/interrupt priority via `uv run sim BPU`.
 
+- [x] **Spike differential verification and simulation metrics**
+  - Run `uv run verify` for the assembly regression or `uv run sim RV64IM` for differential checks followed by the dedicated benches. See [assembly verification](README.md#assembly-verification-against-spike).
+  - [Build one ELF](script/program.py) per program and load the corresponding program, boot and data segments into the unified RTL map. Compare [Spike events](script/reference.py) at [RTL retirement and synchronous trap entry](src/TB/tb_verify.sv).
+  - Stop at the first difference, missing completion marker, watchdog or cycle limit. Record cycle and stall metrics, IPC, CPI, functional coverage, JSON and JUnit. Exercise the checker with [fault and timeout tests](tests/test_verify.py).
+
 ---
 
 ## Upcoming
 
-- [ ] **Spike verification methodology (ISA simulator instruction mapping)**
-  - Capture a retired-instruction commit trace from RTL simulation (`PCW`, instruction encoding, destination GPR/FPR write `rd`/`Result`, CSR updates, privilege mode, and `fault_valid`/`fault_pc`/`fault_cause`/`fault_tval`) and map each committed instruction step-by-step against the `spike` RISC-V ISA simulator (`--log-commits`) as the golden reference model.
-  - Automate ELF/hex co-simulation and lockstep architectural-state comparison in `script/sim.py` to report the first mismatch across extensions, privilege transitions, and traps.
-
-- [ ] **Clock cycle count and throughput instrumentation**
+- [ ] **Hardware performance counters**
   - Implement hardware performance counters in `src/RTL/cpu_pkg.sv` and `src/RTL/stage3/csr_unit.sv` (`mcycle`/`cycle` for elapsed clock cycles and `minstret`/`instret` for retired instructions, gated by `mcountinhibit` and exposed to S/U modes through `mcounteren`/`scounteren`).
-  - Add standardized throughput and speed reporting (total cycle count, retired instruction count, CPI/IPC, and stall/flush breakdown alongside `uv run synth` frequency/area metrics) to benchmark microarchitectural optimizations.
+  - Cross-check the hardware counts against the existing simulation metrics over matching measurement windows.
 
 - [ ] **2-stage fetch, decoupled memory writes, and buffered decode**
   - Split instruction fetch (`src/RTL/stage1/`) into two pipelined stages—Fetch 1 (PC generation, `branch_predictor` lookup, and TileLink `i_req` issue) and Fetch 2 (`i_rsp` capture, `instruction_aligner` assembly, and fault tracking)—feeding a buffered decode queue (`fetch_decode` / instruction buffer in `src/RTL/stage2/decode_stage.sv`) to decouple front-end memory latency from decode and execute stalls.
