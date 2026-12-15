@@ -86,3 +86,31 @@ Project roadmap and milestone tracker for **Rudra_RISCV** (a 5-stage pipelined 6
 - [x] **Branch prediction unit (BTB + 2-bit BHT)**
   - Added a parameterized fetch-stage `branch_predictor` (`ENABLE_BPU = 1`, 16-entry `PC[k:1]`-indexed BTB + 64-entry 2-bit saturating BHT) carrying prediction metadata through `fetch_t`/`execute_t` and unifying `JALR` recovery with branch misprediction and trap priority in `branching_unit`.
   - Verified standalone predictor transitions, RV64C halfword indexing, dynamic `JALR` target recovery, loop cycle speedup vs. `ENABLE_BPU=0`, and trap/interrupt priority via `uv run sim BPU`.
+
+---
+
+## Upcoming
+
+- [ ] **Spike verification methodology (ISA simulator instruction mapping)**
+  - Capture a retired-instruction commit trace from RTL simulation (`PCW`, instruction encoding, destination GPR/FPR write `rd`/`Result`, CSR updates, privilege mode, and `fault_valid`/`fault_pc`/`fault_cause`/`fault_tval`) and map each committed instruction step-by-step against the `spike` RISC-V ISA simulator (`--log-commits`) as the golden reference model.
+  - Automate ELF/hex co-simulation and lockstep architectural-state comparison in `script/sim.py` to report the first mismatch across extensions, privilege transitions, and traps.
+
+- [ ] **Clock cycle count and throughput instrumentation**
+  - Implement hardware performance counters in `src/RTL/cpu_pkg.sv` and `src/RTL/stage3/csr_unit.sv` (`mcycle`/`cycle` for elapsed clock cycles and `minstret`/`instret` for retired instructions, gated by `mcountinhibit` and exposed to S/U modes through `mcounteren`/`scounteren`).
+  - Add standardized throughput and speed reporting (total cycle count, retired instruction count, CPI/IPC, and stall/flush breakdown alongside `uv run synth` frequency/area metrics) to benchmark microarchitectural optimizations.
+
+- [ ] **2-stage fetch, decoupled memory writes, and buffered decode**
+  - Split instruction fetch (`src/RTL/stage1/`) into two pipelined stages—Fetch 1 (PC generation, `branch_predictor` lookup, and TileLink `i_req` issue) and Fetch 2 (`i_rsp` capture, `instruction_aligner` assembly, and fault tracking)—feeding a buffered decode queue (`fetch_decode` / instruction buffer in `src/RTL/stage2/decode_stage.sv`) to decouple front-end memory latency from decode and execute stalls.
+  - Divide memory read and write handling in `src/RTL/stage4/` (`memory_stage.sv` and `load_store_unit.sv`) with a posted store buffer / non-blocking write stage so the CPU continues executing without waiting for TileLink store `AccessAck` completion, while preserving load-after-store ordering, store-to-load forwarding or hazard stalls, and precise fault/drain boundaries.
+
+- [ ] **Virtual memory (Sv39 MMU with PTE translation)**
+  - Extend `satp` in `src/RTL/stage3/csr_unit.sv` from Bare-only to Sv39 translation (`MODE = 8`, `ASID`, and root `PPN`), add `mstatus` translation controls (`MPRV`, `SUM`, `MXR`), and enable instruction/load/store page-fault exception codes (`12`, `13`, `15`) across `medeleg`, `mcause`, `scause`, and `mtval`/`stval`.
+  - Implement a hardware 3-level Sv39 Page Table Walker (PTW) over TileLink plus instruction and data TLBs (ITLB/DTLB) handling Page Table Entries (PTEs) for 4 KiB, 2 MiB, and 1 GiB pages, leaf `R`/`W`/`X`/`U`/`G`/`A`/`D` permission checks, and `SFENCE.VMA` invalidation.
+
+- [ ] **SRAM implementation**
+  - Replace the combinational-read, register-mapped `instr_rom` and `data_ram64` arrays in `src/RTL/memory/` with synchronous single-cycle-read SRAM wrappers supporting byte-level write enables (`write_mask`) and scaled capacities for larger workloads and Sv39 page tables behind `tl_mem_slave`.
+  - Support selectable behavioral simulation SRAM models and Sky130/OpenRAM SRAM macro blackboxes for `uv run synth` so memories do not inflate standard-cell flip-flop area and timing reports.
+
+- [ ] **Atomic extension (RV64A)**
+  - Decode and execute `AMO` (`7'b0101111`) 32-bit (`.W`) and 64-bit (`.D`) instructions covering `Zalrsc` (`LR.W`, `LR.D`, `SC.W`, `SC.D` with per-hart reservation tracking and invalidation) and `Zaamo` (`AMOSWAP`, `AMOADD`, `AMOXOR`, `AMOAND`, `AMOOR`, `AMOMIN`, `AMOMAX`, `AMOMINU`, `AMOMAXU`).
+  - Handle atomic read-modify-write sequencing, store-buffer draining, `aq`/`rl` ordering, and alignment/access/page-fault exceptions in `src/RTL/stage4/load_store_unit.sv` and TileLink memory targets, and add `src/TB/tb_rv64a.sv` to `script/sim.py` (`uv run sim RV64A` / `RV64IMAC`).
