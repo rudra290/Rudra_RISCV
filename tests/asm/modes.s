@@ -19,7 +19,6 @@ enter_s:
     csrw sepc, t0
     sret
 enter_u:
-    li a0, 0
     ecall
     j test_fail
 supervisor:

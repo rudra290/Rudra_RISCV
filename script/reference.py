@@ -73,7 +73,7 @@ def events(directory: Path):
 
     memory = {0: image("program") + image("boot"), RAM: image("data")}
     fcsr = 0
-    fs = 0
+    status = 0
     assembly = ""
     mode = 3
     pending_trap = None
@@ -88,7 +88,8 @@ def events(directory: Path):
                 if pending_trap or name not in CAUSES or not assembly or int(pc, 16) != int(epc, 16):
                     raise ValueError(f"unsupported Spike trap {line}")
                 pending_trap = Event(dict(pc=int(epc, 16), insn=int(insn, 16), mode=mode,
-                                          trap=1, cause=CAUSES[name], fcsr=fcsr, fs=fs), assembly)
+                                          trap=1, cause=CAUSES[name], fcsr=fcsr,
+                                          fs=(status >> 13) & 3), assembly)
                 assembly = ""
                 continue
             if pending_trap and (match := re.search(r":\s+tval 0x(\w+)$", line)):
@@ -99,14 +100,24 @@ def events(directory: Path):
                 if "exception" in line and ">>>>" not in line:
                     raise ValueError(f"unrecognized exception {line}")
                 continue
+            priv, address, encoding, effects = match.groups()
             if pending_trap:
+                # Spike omits the trap-entry status write. Track the saved mode
+                # so a trap immediately after xRET has the right origin.
+                if priv == "3":
+                    status = (status & ~0x1800) | (mode << 11)
+                else:
+                    status = (status & ~0x100) | (mode << 8)
                 yield pending_trap
                 pending_trap = None
-            priv, address, encoding, effects = match.groups()
             mode = int(priv)
             fields = dict(pc=int(address, 16), insn=int(encoding, 16), mode=mode)
             if not assembly or fields["pc"] != int(pc, 16) or fields["insn"] != int(insn, 16):
                 raise ValueError(f"unpaired Spike commit {line}")
+            if fields["insn"] == 0x30200073:
+                mode = (status >> 11) & 3
+            elif fields["insn"] == 0x10200073:
+                mode = (status >> 8) & 1
             while effects:
                 effect = EFFECT.match(effects)
                 if not effect:
@@ -125,7 +136,7 @@ def events(directory: Path):
                     elif csr == 3:
                         fcsr = value
                     elif csr == 0x300:
-                        fs = (value >> 13) & 3
+                        status = value
                         # Spike logs implicit FS changes as mstatus writes.
                         # Explicit status writes and xRET also check every other bit.
                         opcode = fields["insn"]
@@ -138,9 +149,9 @@ def events(directory: Path):
                 elif key != "x0":
                     fields.update(rd=int(key[1:]) + (32 if key[0] == "f" else 0), value=value)
             fields["fcsr"] = fcsr
-            fields["fs"] = fs
+            fields["fs"] = (status >> 13) & 3
+            # Spike prints the disassembly just once for repeated self-jumps.
             yield Event(fields, assembly)
-            assembly = ""
 
 
 def normalize(directory: Path, limit: int) -> int:
@@ -166,4 +177,8 @@ def normalize(directory: Path, limit: int) -> int:
             if index >= limit:
                 break
             previous = current
-    raise ValueError(f"Spike stopped without a pass marker (event limit {limit})")
+    # Keep the valid prefix for diagnostics. RTL can hit the cycle budget or
+    # exhaust this trace, but can never pass without a matching tohost store.
+    if previous is None:
+        raise ValueError("Spike stopped without a usable reference")
+    return 0

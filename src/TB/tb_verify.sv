@@ -109,7 +109,8 @@ module tb_verify import cpu_pkg::*; #(
         if (stopped) return;
         events++;
         $fdisplay(trace_fd, "%0d %h", cycles, observed);
-        if ($fscanf(reference_fd, "%h", expected) != 1) stop_run("REFERENCE_EOF");
+        if ($fscanf(reference_fd, "%h", expected) != 1)
+            stop_run(expected_count == 0 ? "MISSING_EXIT" : "REFERENCE_EOF");
         else if (observed !== expected) stop_run("MISMATCH");
         else begin
             last_pc = observed.pc;
