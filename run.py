@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import sys
 
-from script import sim, synth, verify
+from script import clean, sim, synth, verify
 
 
 def positive(value: str) -> int:
@@ -56,6 +56,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
     commands.add_parser("help", help="List available project commands.")
+    cleanup = commands.add_parser("clean", help="Remove generated simulation, verification and synthesis files.")
+    cleanup.add_argument("--dry-run", action="store_true", help="Preview files and their total size")
+    cleanup.set_defaults(handler=lambda args: clean.main(args.dry_run))
     simulate = commands.add_parser("sim", help="Run the testbenches selected by an RV64 ISA string.")
     simulate.add_argument(
         "isa", nargs="?", default="RV64IMFDC_Zicsr", type=parse_isa, metavar="ISA",

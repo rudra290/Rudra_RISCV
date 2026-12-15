@@ -185,6 +185,14 @@ FS Dirty on exact conversions and quiet comparisons. The differential
 cases enter those operations Dirty and the RTL benches check precise Clean
 tracking. Verilator timing metrics come from the testbench clock.
 
+### Cleaning generated files
+
+Run `uv run clean --dry-run` to preview the files and total size. Run
+`uv run clean` to remove `results.txt`, simulation waveforms, synthesis
+reports, generated files under `Output/verify/run-*` and project Python
+bytecode. Cleanup preserves assembly sources, linker scripts, standalone
+HEX images, the Python environment and custom output locations.
+
 ### Standalone RTL boot and test entry
 
 In the default configuration, `pl_riscv_cpu` starts in M-mode at `0x800`. The two instructions in

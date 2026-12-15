@@ -12,6 +12,7 @@ dependencies = [
 ]
 
 [project.scripts]
+clean = "run:main"
 help = "run:main"
 sim = "run:main"
 verify = "run:main"
